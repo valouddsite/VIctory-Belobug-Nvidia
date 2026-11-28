@@ -16,7 +16,7 @@ In any form (files, string literals, fixtures, snapshots, docs):
 
 ## Allowed
 
-* our own code that understands formats;
+* our own Rust and C++ source code that understands formats or bridges official SDK APIs;
 * original, hand-authored text-based SVG branding (no embedded raster assets or external game material);
 * build identities: BLAKE3 of an executable, CodeView GUID/age;
 * per-build offsets of functions we hook, under names we choose;
