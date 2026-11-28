@@ -6,8 +6,11 @@
 //! `VICTORY_STREAMLINE_DIR` (or the executable's `Streamline/bin/x64` folder).
 //! Without either dependency, the renderer keeps its existing non-DLSS path.
 
+use std::sync::OnceLock;
+#[cfg(all(windows, victory_streamline_sdk))]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+#[cfg(all(windows, victory_streamline_sdk))]
+use std::sync::Mutex;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GraphicsApi { Dxgi, Direct3D12 }
@@ -95,7 +98,9 @@ impl StreamlineStartupContract {
 }
 
 static PREPARED: OnceLock<bool> = OnceLock::new();
+#[cfg(all(windows, victory_streamline_sdk))]
 static INITIALIZED: AtomicBool = AtomicBool::new(false);
+#[cfg(all(windows, victory_streamline_sdk))]
 static CONTRACT: Mutex<StreamlineStartupContract> = Mutex::new(StreamlineStartupContract::new());
 
 #[cfg(all(windows, victory_streamline_sdk))]

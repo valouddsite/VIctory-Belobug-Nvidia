@@ -216,7 +216,7 @@ GPL-3.0-or-later, as VIctory. See [LICENSE](LICENSE). The file excluded from tha
 
 ### DLSS Streamline bootstrap (optional SDK)
 
-The Windows GPU path now has an early Streamline bootstrap before D3D12 Agility initialization, Authenticode/publisher verification for `sl.interposer.dll`, DLSS feature loading, general support probing, and `slSetD3DDevice` plus adapter-specific support checking. This path is compiled only when `VICTORY_STREAMLINE_SDK_DIR` points to an NVIDIA Streamline SDK root. At runtime, set `VICTORY_STREAMLINE_DIR` to the SDK's `bin/x64` folder (containing `sl.interposer.dll`, `sl.common.dll`, `sl.dlss.dll` and `nvngx_dlss.dll`).
+The Windows GPU path now has an early Streamline bootstrap before D3D12 Agility initialization, Authenticode and exact NVIDIA-publisher verification for `sl.interposer.dll`, pinned DLSS feature loading without OTA plugin downloads, general support probing, and `slSetD3DDevice` plus adapter-specific support checking. This path is compiled only when `VICTORY_STREAMLINE_SDK_DIR` points to an NVIDIA Streamline SDK root. At runtime, set `VICTORY_STREAMLINE_DIR` to the SDK's `bin/x64` folder (containing `sl.interposer.dll`, `sl.common.dll`, `sl.dlss.dll` and `nvngx_dlss.dll`).
 
 Build-time example (PowerShell):
 

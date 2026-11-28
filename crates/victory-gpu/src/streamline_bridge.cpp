@@ -54,7 +54,7 @@ bool trusted_nvidia_binary(const std::wstring& path) {
                 nullptr,
                 name,
                 static_cast<DWORD>(sizeof(name) / sizeof(name[0])));
-            publisher_ok = std::wstring(name).find(L"NVIDIA") != std::wstring::npos;
+            publisher_ok = std::wstring(name) == L"NVIDIA Corporation";
         }
     }
     if (status == ERROR_SUCCESS) {
@@ -103,9 +103,10 @@ extern "C" int32_t victory_streamline_init(const wchar_t* plugin_dir) {
     preferences.engine = sl::EngineType::eCustom;
     preferences.engineVersion = "0.1.0";
     preferences.renderAPI = sl::RenderAPI::eD3D12;
-    // The host will explicitly tag resources and evaluate DLSS on its own
-    // command list; do not rely on Streamline's automatic API interception.
-    preferences.flags |= sl::PreferenceFlags::eUseManualHooking;
+    // Pin behavior to the packaged SDK: do not download and load unpinned OTA
+    // plugins. The renderer will explicitly tag/evaluate its own command list.
+    preferences.flags = sl::PreferenceFlags::eDisableCLStateTracking |
+                        sl::PreferenceFlags::eUseManualHooking;
 
     return static_cast<int32_t>(g_init(preferences, sl::kSDKVersion));
 }
