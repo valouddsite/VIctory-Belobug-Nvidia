@@ -107,3 +107,9 @@ Official references:
 ## Verification boundary
 
 A passing CI run can validate Rust code, unit tests and Windows compilation. It cannot certify DLSS operation on the user's RTX 5060. That requires the official runtime components, a complete renderer integration and a physical hardware test.
+
+## Startup-order guard groundwork
+
+`crates/victory-gpu/src/streamline.rs` now provides a small, platform-independent lifecycle contract with unit tests for the required ordering: successful `slInit` first, then D3D12 device binding, then the adapter feature-support query, and finally shutdown before graphics-device teardown. It also permanently rejects initialization after a DXGI/D3D12 call has already been reported.
+
+This is an architectural guard only. It is not yet wired into the process entry point or host-device creation, does not intercept API calls, and does not call or dynamically load any NVIDIA function. The next implementation step is to identify and modify the executable's earliest bootstrap so the real Streamline initialization can happen before any graphics API use, then connect this contract to that single owner.

@@ -37,6 +37,7 @@ mod cores;
 pub mod descriptor;
 pub mod device;
 pub mod dlss;
+pub mod streamline;
 #[cfg(windows)]
 mod draw;
 pub mod dxgi;
