@@ -1028,6 +1028,10 @@ fn create() -> windows::core::Result<Host> {
             crate::tdr::log();
         }
         let device = device.ok_or_else(windows::core::Error::empty)?;
+        // Bind Streamline immediately after the host device exists. If the
+        // optional SDK/runtime is absent or DLSS is unsupported, the normal
+        // renderer continues unchanged.
+        crate::streamline::bind_device(&device);
         // Before anything is made with it (`VICTORY_RECORD`).
         #[cfg(feature = "diagnostics")]
         crate::replay::record::from_env(&device);

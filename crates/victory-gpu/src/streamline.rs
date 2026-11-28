@@ -1,8 +1,16 @@
-//! Streamline startup-order contract for the future native backend.
+//! Optional NVIDIA Streamline bootstrap and lifecycle contract.
 //!
-//! This module is independent of NVIDIA headers and DLLs. It provides a
-//! testable guard for lifecycle ordering; it does not load Streamline, call
-//! slInit, bind a D3D12 device, or activate DLSS.
+//! The native bridge is compiled only when `VICTORY_STREAMLINE_SDK_DIR`
+//! points to an official Streamline SDK checkout. At runtime the signed
+//! `sl.interposer.dll` and its plugins are loaded from
+//! `VICTORY_STREAMLINE_DIR` (or the executable's `Streamline/bin/x64` folder).
+//! Without either dependency, the renderer keeps its existing non-DLSS path.
+
+use std::sync::OnceLock;
+#[cfg(all(windows, victory_streamline_sdk))]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(all(windows, victory_streamline_sdk))]
+use std::sync::Mutex;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GraphicsApi { Dxgi, Direct3D12 }
@@ -21,9 +29,8 @@ pub enum StartupOrderError {
     AlreadyShutdown,
 }
 
-/// CPU-side lifecycle contract owned by the process/renderer bootstrap.
-/// Advance a phase only after its corresponding real Streamline operation succeeds.
-/// This type does not intercept graphics API calls automatically.
+/// CPU-side lifecycle contract. State advances only after the matching
+/// native Streamline call has succeeded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamlineStartupContract {
     phase: StreamlinePhase,
@@ -41,8 +48,8 @@ impl StreamlineStartupContract {
 
     pub const fn phase(&self) -> StreamlinePhase { self.phase }
 
-    /// Report the first DXGI/D3D12 boundary. A call before initialization
-    /// permanently makes a later Streamline initialization invalid.
+    /// Report a graphics API boundary. A call before initialization makes
+    /// any later Streamline initialization invalid.
     pub fn note_graphics_api_use(&mut self, _api: GraphicsApi) -> Result<(), StartupOrderError> {
         match self.phase {
             StreamlinePhase::Cold => {
@@ -54,7 +61,6 @@ impl StreamlineStartupContract {
         }
     }
 
-    /// Call only after the real slInit operation succeeds.
     pub fn mark_initialized(&mut self) -> Result<(), StartupOrderError> {
         if self.graphics_api_seen { return Err(StartupOrderError::InitializationTooLate); }
         match self.phase {
@@ -64,7 +70,6 @@ impl StreamlineStartupContract {
         }
     }
 
-    /// Call only after slSetD3DDevice succeeds for the renderer device.
     pub fn mark_device_bound(&mut self) -> Result<(), StartupOrderError> {
         match self.phase {
             StreamlinePhase::Initialized => { self.phase = StreamlinePhase::DeviceBound; Ok(()) }
@@ -74,7 +79,6 @@ impl StreamlineStartupContract {
         }
     }
 
-    /// Call only after the adapter's DLSS feature-support query completes.
     pub fn mark_feature_support_checked(&mut self) -> Result<(), StartupOrderError> {
         match self.phase {
             StreamlinePhase::DeviceBound => { self.phase = StreamlinePhase::FeatureSupportChecked; Ok(()) }
@@ -84,12 +88,135 @@ impl StreamlineStartupContract {
         }
     }
 
-    /// Call after slShutdown and before destroying DXGI/D3D12 objects.
     pub fn mark_shutdown(&mut self) -> Result<(), StartupOrderError> {
         match self.phase {
             StreamlinePhase::Cold => Err(StartupOrderError::ShutdownBeforeInitialization),
             StreamlinePhase::Shutdown => Err(StartupOrderError::AlreadyShutdown),
             _ => { self.phase = StreamlinePhase::Shutdown; Ok(()) }
+        }
+    }
+}
+
+static PREPARED: OnceLock<bool> = OnceLock::new();
+#[cfg(all(windows, victory_streamline_sdk))]
+static INITIALIZED: AtomicBool = AtomicBool::new(false);
+#[cfg(all(windows, victory_streamline_sdk))]
+static CONTRACT: Mutex<StreamlineStartupContract> = Mutex::new(StreamlineStartupContract::new());
+
+#[cfg(all(windows, victory_streamline_sdk))]
+unsafe extern "C" {
+    fn victory_streamline_init(plugin_dir: *const u16) -> i32;
+    fn victory_streamline_check_dlss(luid: *const u8, luid_size: u32) -> i32;
+    fn victory_streamline_set_device(device: *mut std::ffi::c_void) -> i32;
+    fn victory_streamline_shutdown() -> i32;
+}
+
+#[cfg(all(windows, victory_streamline_sdk))]
+fn initialize_native() -> bool {
+    use std::os::windows::ffi::OsStrExt;
+
+    let dir = std::env::var_os("VICTORY_STREAMLINE_DIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+            [
+                exe_dir.join("Streamline").join("bin").join("x64"),
+                exe_dir.join("bin").join("x64"),
+            ].into_iter().find(|candidate| candidate.is_dir())
+        });
+    let Some(dir) = dir else {
+        tracing::info!("DLSS: Streamline SDK was enabled at build time, but no runtime directory was found; using the normal renderer");
+        return false;
+    };
+    let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    // SAFETY: the path is NUL-terminated UTF-16 and remains alive for the call.
+    let result = unsafe { victory_streamline_init(wide.as_ptr()) };
+    if result != 0 {
+        tracing::warn!(result, path = %dir.display(), "DLSS: Streamline initialization failed; using the normal renderer");
+        return false;
+    }
+    if let Err(error) = CONTRACT.lock().unwrap_or_else(|e| e.into_inner()).mark_initialized() {
+        tracing::error!(?error, "DLSS: internal Streamline lifecycle contract rejected successful initialization");
+        return false;
+    }
+    INITIALIZED.store(true, Ordering::Release);
+    // This adapter-independent check is deliberately made before Agility or
+    // any DXGI/D3D12 API is touched.
+    // SAFETY: null LUID requests Streamline's general OS/driver compatibility check.
+    let support = unsafe { victory_streamline_check_dlss(std::ptr::null(), 0) };
+    if support == 0 {
+        tracing::info!("DLSS: Streamline initialized and reports general DLSS compatibility");
+    } else {
+        tracing::warn!(result = support, "DLSS: no generally supported adapter/driver was reported; normal rendering remains available");
+    }
+    true
+}
+
+#[cfg(not(all(windows, victory_streamline_sdk)))]
+fn initialize_native() -> bool {
+    tracing::debug!("DLSS: native Streamline bridge is not built (set VICTORY_STREAMLINE_SDK_DIR when building on Windows); using the normal renderer");
+    false
+}
+
+/// Initialize Streamline before the first DXGI/D3D12 API call.
+///
+/// This is a no-op fallback when the optional SDK bridge was not built or
+/// the signed runtime DLLs are not installed. It must not be called in DllMain.
+pub fn prepare() {
+    let _ = PREPARED.get_or_init(initialize_native);
+}
+
+#[cfg(all(windows, victory_streamline_sdk))]
+pub(crate) fn bind_device(device: &windows::Win32::Graphics::Direct3D12::ID3D12Device) {
+    if !INITIALIZED.load(Ordering::Acquire) { return; }
+    use windows::core::Interface;
+
+    // SAFETY: the live D3D12 device is retained by Host for the process run.
+    let result = unsafe { victory_streamline_set_device(device.as_raw()) };
+    if result != 0 {
+        tracing::warn!(result, "DLSS: slSetD3DDevice failed; using the normal renderer");
+        return;
+    }
+    if let Err(error) = CONTRACT.lock().unwrap_or_else(|e| e.into_inner()).mark_device_bound() {
+        tracing::error!(?error, "DLSS: device-binding lifecycle contract failed");
+        return;
+    }
+    // Query the exact adapter selected by the existing host-device policy.
+    let luid = unsafe { device.GetAdapterLuid() };
+    let result = unsafe {
+        victory_streamline_check_dlss(
+            (&luid as *const _).cast::<u8>(),
+            std::mem::size_of_val(&luid) as u32,
+        )
+    };
+    if let Err(error) = CONTRACT.lock().unwrap_or_else(|e| e.into_inner()).mark_feature_support_checked() {
+        tracing::error!(?error, "DLSS: feature-query lifecycle contract failed");
+        return;
+    }
+    if result == 0 {
+        tracing::info!("DLSS: selected D3D12 adapter reports DLSS support");
+    } else {
+        tracing::warn!(result, "DLSS: selected adapter does not support DLSS; using the normal renderer");
+    }
+}
+
+#[cfg(all(windows, not(victory_streamline_sdk)))]
+pub(crate) fn bind_device(_device: &windows::Win32::Graphics::Direct3D12::ID3D12Device) {}
+
+/// Shut down Streamline after the GPU-using command has finished. The host
+/// D3D12 device is process-owned and remains alive until process exit.
+pub fn shutdown() {
+    #[cfg(all(windows, victory_streamline_sdk))]
+    if INITIALIZED.swap(false, Ordering::AcqRel) {
+        // SAFETY: shutdown is called on the main thread after the run ends.
+        let result = unsafe { victory_streamline_shutdown() };
+        if result == 0 {
+            if let Err(error) = CONTRACT.lock().unwrap_or_else(|e| e.into_inner()).mark_shutdown() {
+                tracing::error!(?error, "DLSS: shutdown lifecycle contract failed");
+            }
+            tracing::info!("DLSS: Streamline shut down");
+        } else {
+            tracing::warn!(result, "DLSS: slShutdown reported an error");
         }
     }
 }

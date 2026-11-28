@@ -16,6 +16,30 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 fn main() {
+    println!("cargo:rerun-if-env-changed=VICTORY_STREAMLINE_SDK_DIR");
+    println!("cargo:rerun-if-changed=src/streamline_bridge.cpp");
+    println!("cargo:rustc-check-cfg=cfg(victory_streamline_sdk)");
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if target_os == "windows"
+        && let Some(sdk_dir) = std::env::var_os("VICTORY_STREAMLINE_SDK_DIR")
+    {
+        let sdk_dir = PathBuf::from(sdk_dir);
+        let include = sdk_dir.join("include");
+        if !include.join("sl.h").is_file() {
+            panic!("VICTORY_STREAMLINE_SDK_DIR must point to an NVIDIA Streamline SDK root containing include/sl.h");
+        }
+        cc::Build::new()
+            .cpp(true)
+            .std("c++17")
+            .file("src/streamline_bridge.cpp")
+            .include(&include)
+            .warnings(true)
+            .compile("victory_streamline_bridge");
+        println!("cargo:rustc-link-lib=wintrust");
+        println!("cargo:rustc-link-lib=crypt32");
+        println!("cargo:rustc-cfg=victory_streamline_sdk");
+        println!("cargo:warning=Streamline native bridge enabled; runtime DLLs must be supplied in VICTORY_STREAMLINE_DIR");
+    }
     let here = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
     let crates = here.join("..");
     let root = crates.join("..");
