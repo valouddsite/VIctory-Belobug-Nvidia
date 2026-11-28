@@ -213,3 +213,7 @@ This repository preserves and builds on work from other projects and contributor
 ## License
 
 GPL-3.0-or-later, as VIctory. See [LICENSE](LICENSE). The file excluded from that license is identified in [docs/asset-policy.md](docs/asset-policy.md).
+
+### DLSS startup-order groundwork
+
+A tested, platform-independent Streamline lifecycle contract now describes and rejects invalid initialization/device-binding/feature-query/shutdown order. It is not connected to the renderer bootstrap and does not load NVIDIA binaries or activate DLSS. See [the DLSS integration status](docs/dlss-integration-status.md).
