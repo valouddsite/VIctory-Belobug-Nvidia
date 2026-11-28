@@ -677,6 +677,7 @@ name = "victory-gpu"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "cc",
  "blake3",
  "tempfile",
  "tracing",

@@ -199,11 +199,26 @@ fn main() -> Result<()> {
     if victory_hle::modules::audio::capture::child() {
         return Ok(());
     }
-    //cargo update --workspace Load the app-supplied D3D12 Agility SDK (Windows 10) before any device exists.
-    #[cfg(windows)]
-    victory_gpu::agility::prepare();
     let cli = Cli::parse();
-    match cli.command {
+    let uses_gpu = match &cli.command {
+        Command::Run { execute, .. } => *execute,
+        Command::Translate { pipelines, .. } => *pipelines,
+        #[cfg(windows)]
+        Command::Warm { .. } => true,
+        #[cfg(all(windows, feature = "diagnostics"))]
+        Command::Replay(_) => true,
+        _ => false,
+    };
+    // Streamline must initialize before the first DXGI/D3D12 call. Agility
+    // preparation itself calls D3D12GetInterface, so keep this ordering here.
+    #[cfg(windows)]
+    if uses_gpu {
+        victory_gpu::streamline::prepare();
+        victory_gpu::agility::prepare();
+    }
+    #[cfg(not(windows))]
+    let _ = uses_gpu;
+    let result = match cli.command {
         Command::Inspect {
             file,
             imports,
@@ -238,9 +253,10 @@ fn main() -> Result<()> {
                 |message| eprintln!("{message}"),
             );
             if let Some(file) = warm {
-                return translate::warm(paths, &file, jobs, wave);
+                translate::warm(paths, &file, jobs, wave)
+            } else {
+                translate::run(paths, validate, pipelines, list, jobs, wave)
             }
-            translate::run(paths, validate, pipelines, list, jobs, wave)
         }
         Command::Shaders { paths, jobs, list } => translate::precompile(paths, jobs, list),
         #[cfg(windows)]
@@ -259,7 +275,12 @@ fn main() -> Result<()> {
         #[cfg(all(windows, feature = "diagnostics"))]
         Command::Replay(options) => replay::run(options),
         Command::Config => show_config(),
+    };
+    #[cfg(windows)]
+    if uses_gpu {
+        victory_gpu::streamline::shutdown();
     }
+    result
 }
 
 fn show_config() -> Result<()> {

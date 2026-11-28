@@ -214,6 +214,22 @@ This repository preserves and builds on work from other projects and contributor
 
 GPL-3.0-or-later, as VIctory. See [LICENSE](LICENSE). The file excluded from that license is identified in [docs/asset-policy.md](docs/asset-policy.md).
 
-### DLSS startup-order groundwork
+### DLSS Streamline bootstrap (optional SDK)
 
-A tested, platform-independent Streamline lifecycle contract now describes and rejects invalid initialization/device-binding/feature-query/shutdown order. It is not connected to the renderer bootstrap and does not load NVIDIA binaries or activate DLSS. See [the DLSS integration status](docs/dlss-integration-status.md).
+The Windows GPU path now has an early Streamline bootstrap before D3D12 Agility initialization, Authenticode/publisher verification for `sl.interposer.dll`, DLSS feature loading, general support probing, and `slSetD3DDevice` plus adapter-specific support checking. This path is compiled only when `VICTORY_STREAMLINE_SDK_DIR` points to an NVIDIA Streamline SDK root. At runtime, set `VICTORY_STREAMLINE_DIR` to the SDK's `bin/x64` folder (containing `sl.interposer.dll`, `sl.common.dll`, `sl.dlss.dll` and `nvngx_dlss.dll`).
+
+Build-time example (PowerShell):
+
+```powershell
+$env:VICTORY_STREAMLINE_SDK_DIR = "C:\SDKs\Streamline"
+cargo build --release -p victory
+```
+
+Runtime example:
+
+```powershell
+$env:VICTORY_STREAMLINE_DIR = "C:\SDKs\Streamline\bin\x64"
+victory run ...
+```
+
+Without the SDK at build time or signed runtime DLLs at run time, VIctory logs the reason and keeps the normal renderer. **This is not yet active DLSS upscaling:** scene inputs, frame tagging, constants, evaluation and output integration remain unfinished. See [the DLSS integration status](docs/dlss-integration-status.md).
