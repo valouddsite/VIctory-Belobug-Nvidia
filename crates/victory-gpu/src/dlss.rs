@@ -1588,23 +1588,50 @@ pub const fn backend_state() -> BackendState {
 
 /// Warn once if a user explicitly requests DLSS. The current frame path
 /// remains unchanged and is presented normally.
+/// Parsed user request for DLSS. This records intent only; it is never
+/// evidence that the backend initialized or evaluated a frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DlssRequestConfig {
+    pub enabled: bool,
+    pub quality: Quality,
+    /// True when an explicit quality value was supplied but not recognized.
+    pub invalid_quality: bool,
+}
+
+/// Parse the public environment variables without reading process state.
+///
+/// An absent, empty, or exactly "0" enable value disables the request. An
+/// invalid quality falls back to Quality but remains visible to diagnostics.
+pub fn parse_request_config(
+    enabled_value: Option<&str>,
+    quality_value: Option<&str>,
+) -> DlssRequestConfig {
+    let enabled = enabled_value.is_some_and(|value| !value.is_empty() && value != "0");
+    let parsed_quality = quality_value.and_then(Quality::parse);
+    DlssRequestConfig {
+        enabled,
+        quality: parsed_quality.unwrap_or_default(),
+        invalid_quality: enabled && quality_value.is_some() && parsed_quality.is_none(),
+    }
+}
+
+/// Warn once if a user explicitly requests DLSS. The current frame path
+/// remains unchanged and is presented normally.
 pub fn report_requested_but_unavailable() {
-    static REQUESTED_QUALITY: OnceLock<Option<Quality>> = OnceLock::new();
-    let requested = *REQUESTED_QUALITY.get_or_init(|| {
-        let enabled = std::env::var_os("VICTORY_DLSS")
-            .is_some_and(|value| value != "0" && !value.is_empty());
-        enabled.then(|| {
-            std::env::var("VICTORY_DLSS_QUALITY")
-                .ok()
-                .and_then(|value| Quality::parse(&value))
-                .unwrap_or_default()
-        })
+    static REQUEST: OnceLock<DlssRequestConfig> = OnceLock::new();
+    let request = *REQUEST.get_or_init(|| {
+        let enabled = std::env::var("VICTORY_DLSS").ok();
+        let quality = std::env::var("VICTORY_DLSS_QUALITY").ok();
+        parse_request_config(enabled.as_deref(), quality.as_deref())
     });
     static REPORTED: OnceLock<()> = OnceLock::new();
-    if let Some(quality) = requested {
+    if request.enabled {
         REPORTED.get_or_init(|| {
+            if request.invalid_quality {
+                tracing::warn!("unrecognized VICTORY_DLSS_QUALITY; defaulting to quality");
+            }
             tracing::warn!(
-                ?quality,
+                quality = ?request.quality,
                 "DLSS was requested but is NOT active: Streamline is not integrated and the renderer does not yet provide verified depth, motion-vector and jitter inputs; using the normal presentation path"
             );
         });
@@ -2311,5 +2338,53 @@ mod dlss_output_allocation_policy_tests {
         let plan = Plan::new(Some(current), requested, Some(required)).unwrap();
         assert_eq!(plan.action, Action::AllocateNew);
         assert_eq!(plan.estimated_required_bytes, required);
+    }
+}
+
+
+#[cfg(test)]
+mod request_config_tests {
+    use super::{parse_request_config, Quality};
+
+    #[test]
+    fn dlss_request_is_disabled_when_variable_is_missing_empty_or_zero() {
+        for value in [None, Some(""), Some("0")] {
+            let config = parse_request_config(value, None);
+            assert!(!config.enabled);
+            assert_eq!(config.quality, Quality::Quality);
+            assert!(!config.invalid_quality);
+        }
+    }
+
+    #[test]
+    fn dlss_request_accepts_enabled_values_and_each_quality_preset() {
+        for (value, expected) in [
+            ("quality", Quality::Quality),
+            ("balanced", Quality::Balanced),
+            ("performance", Quality::Performance),
+            ("ultra-performance", Quality::UltraPerformance),
+            ("ultra_performance", Quality::UltraPerformance),
+            ("BALANCED", Quality::Balanced),
+        ] {
+            let config = parse_request_config(Some("1"), Some(value));
+            assert!(config.enabled);
+            assert_eq!(config.quality, expected);
+            assert!(!config.invalid_quality);
+        }
+    }
+
+    #[test]
+    fn invalid_quality_is_reported_and_uses_safe_default() {
+        let config = parse_request_config(Some("1"), Some("ultra"));
+        assert!(config.enabled);
+        assert_eq!(config.quality, Quality::Quality);
+        assert!(config.invalid_quality);
+    }
+
+    #[test]
+    fn invalid_quality_is_irrelevant_when_dlss_is_disabled() {
+        let config = parse_request_config(Some("0"), Some("not-a-preset"));
+        assert!(!config.enabled);
+        assert!(!config.invalid_quality);
     }
 }
