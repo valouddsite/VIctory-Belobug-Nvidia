@@ -71,13 +71,13 @@ The official DLSS SR path requires the following lifecycle and API sequence:
 4. Call `slEvaluateFeature(sl::kFeatureDLSS, ...)` on the correct rendering command list at the upscaling point, then restore the command-list state as required by Streamline.
 5. Call `slShutdown` before destroying DXGI/D3D12 devices and related objects.
 
-The current renderer does not yet have the required early startup hook or a verified per-frame temporal input set. In particular, its existing `Host::present_planes` function is a copy/composite-to-swap-chain path; it is too late in the frame and too late in startup to host the full Streamline lifecycle. Do not initialize Streamline there and do not call evaluation with guessed or presentation-only inputs.
+The executable now has an early Streamline startup hook before D3D12 Agility and other DXGI/D3D12 calls. However, the existing `Host::present_planes` function remains a copy/composite-to-swap-chain path: it is too late in the frame to provide the required scene inputs and run DLSS SR at the correct point. Do not call evaluation with guessed or presentation-only inputs.
 
 ### SDK packaging and runtime requirements
 
 The SDK integration must supply the official headers/import libraries and runtime components for the pinned release. NVIDIA's programming guide lists `sl.interposer.dll` and `sl.common.dll` as mandatory runtime modules, and `sl.dlss.dll` plus `nvngx_dlss.dll` for DLSS SR. Production packaging must verify the NVIDIA signature/certificate of the supplied interposer and follow the SDK's security guidance. Do not copy unsigned development binaries into a release package.
 
-The SDK is not currently present in this repository, no Streamline import library is linked, and no runtime DLL is packaged. The integration therefore remains blocked on (a) the early renderer initialization refactor, (b) an approved/pinned SDK package and runtime deployment path, and (c) real renderer-owned temporal resources. Merely adding headers or a dynamic-library existence check would not constitute integration.
+The official SDK is not vendored in this repository, no Streamline import library is linked, and no runtime DLL is packaged by default. The optional native bridge and early initialization/device-binding path are implemented when an external SDK is supplied. The remaining integration blockers are (a) an approved/pinned SDK package and runtime deployment path, (b) renderer-owned temporal resources and correct render-graph insertion, and (c) complete resource tagging/evaluation and output presentation. Merely adding headers or a dynamic-library existence check would not constitute integration.
 
 Official references:
 - [NVIDIA Streamline repository — current SDK release and package layout](https://github.com/NVIDIA-RTX/Streamline)
@@ -96,7 +96,7 @@ Official references:
 
 ## Why this is not enabled yet
 
-NVIDIA's DLSS integration guidance requires accurate scene color, depth, motion vectors, compatible jitter and correct resource tagging. The existing final presentation texture alone does not provide those inputs. The project also does not currently link or initialize Streamline. Enabling an upscaler without these pieces could produce unstable output or corrupt the render path.
+NVIDIA's DLSS integration guidance requires accurate scene color, depth, motion vectors, compatible jitter and correct resource tagging. The existing final presentation texture alone does not provide those inputs. The optional Streamline bridge can now initialize and bind the host device when built with the official SDK, but the SDK is not bundled by default and the renderer still lacks the complete per-frame evaluation path. Enabling an upscaler without these pieces could produce unstable output or corrupt the render path.
 
 Official references:
 
