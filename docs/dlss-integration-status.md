@@ -39,6 +39,8 @@ That is a presentation path, not a DLSS integration. At this boundary the render
 - a conservative global quiescence gate that additionally discards a candidate if title submissions are still queued or any host GPU submission remains in flight;
 - a generic frame-candidate registry with unit tests for exact identity, serial mismatch, conflicting pairs, sticky invalidation and stale-entry pruning.
 
+Request parsing is covered by a pure, deterministic configuration function. Missing, empty or `0` in `VICTORY_DLSS` disables the request; recognized quality names are case-insensitive; an unknown quality falls back to `quality` and is explicitly warned about instead of being silently accepted. This remains request validation only: it does not initialize Streamline, change render resolution or enable DLSS.
+
 Environment variables:
 
 | Variable | Meaning at this stage |
