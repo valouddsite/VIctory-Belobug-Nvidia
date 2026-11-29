@@ -1617,25 +1617,42 @@ pub fn parse_request_config(
 
 /// Warn once if a user explicitly requests DLSS. The current frame path
 /// remains unchanged and is presented normally.
-pub fn report_requested_but_unavailable() {
+pub fn report_requested_but_unavailable(output_width: u32, output_height: u32) {
     static REQUEST: OnceLock<DlssRequestConfig> = OnceLock::new();
     let request = *REQUEST.get_or_init(|| {
         let enabled = std::env::var("VICTORY_DLSS").ok();
         let quality = std::env::var("VICTORY_DLSS_QUALITY").ok();
         parse_request_config(enabled.as_deref(), quality.as_deref())
     });
-    static REPORTED: OnceLock<()> = OnceLock::new();
-    if request.enabled {
-        REPORTED.get_or_init(|| {
-            if request.invalid_quality {
-                tracing::warn!("unrecognized VICTORY_DLSS_QUALITY; defaulting to quality");
-            }
-            tracing::warn!(
-                quality = ?request.quality,
-                "DLSS was requested but is NOT active: Streamline is not integrated and the renderer does not yet provide verified depth, motion-vector and jitter inputs; using the normal presentation path"
+    if !request.enabled { return; }
+
+    // Query NVIDIA's actual mode calculation for the current output extent.
+    // This is diagnostic only: it does not resize or redirect guest rendering.
+    if let Some(settings) = crate::streamline::optimal_settings(request.quality, output_width, output_height) {
+        static LAST_QUERY: OnceLock<std::sync::Mutex<Option<(u32, u32, Quality)>>> = OnceLock::new();
+        let key = (output_width, output_height, request.quality);
+        let mut last = LAST_QUERY.get_or_init(|| std::sync::Mutex::new(None))
+            .lock().unwrap_or_else(|e| e.into_inner());
+        if *last != Some(key) {
+            tracing::info!(
+                output_width, output_height, quality = ?request.quality,
+                render_width = settings.render_width, render_height = settings.render_height,
+                min_width = settings.min_width, min_height = settings.min_height,
+                max_width = settings.max_width, max_height = settings.max_height,
+                "DLSS plugin optimal render extent (diagnostic only; current renderer still presents the original image)"
             );
-        });
+            *last = Some(key);
+        }
     }
+
+    static REPORTED: OnceLock<()> = OnceLock::new();
+    REPORTED.get_or_init(|| {
+        if request.invalid_quality { tracing::warn!("unrecognized VICTORY_DLSS_QUALITY; defaulting to quality"); }
+        tracing::warn!(
+            quality = ?request.quality,
+            "DLSS was requested but is NOT active: Streamline bootstrap and optimal-resolution query are available when the official SDK/runtime is installed, but the renderer still lacks verified per-frame motion vectors, jitter, resource tagging and DLSS evaluation; using the normal presentation path"
+        );
+    });
 }
 
 #[cfg(test)]
