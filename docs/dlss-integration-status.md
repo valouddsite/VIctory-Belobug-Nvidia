@@ -126,3 +126,10 @@ The native bridge intentionally uses automatic global hooking for the current re
 The bridge now leaves `eUseManualHooking` unset and keeps OTA plugin loading disabled. This matches the current architecture, which creates and uses ordinary D3D12/DXGI interfaces. Before enabling manual hooking in a later change, the renderer must implement and test the full proxy/native interface ownership model for its device, factory, command queue, command lists and swap chain, and verify that the common plugin's `presentCommon()` path runs exactly once per frame. See [NVIDIA's manual-hooking guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideManualHooking.md).
 
 This correction does not activate DLSS Super Resolution. Resource tagging, frame constants, DLSS options, `slEvaluateFeature`, command-list state restoration, final-output presentation and physical RTX hardware validation remain outstanding.
+
+
+## DLSS optimal-resolution query groundwork
+
+The optional native bridge now resolves Streamline's `slDLSSGetOptimalSettings` function through the documented `slGetFeatureFunction` API after the selected D3D12 device has been bound. The Rust wrapper maps the project's Quality, Balanced, Performance and Ultra Performance presets to the matching Streamline modes and returns the recommended render width/height plus the plugin's min/max bounds. Invalid zero-sized outputs, unsupported adapters, missing SDK/runtime and failed plugin queries return no settings; the normal renderer remains unchanged.
+
+This is an API integration step, not yet dynamic-resolution integration. The presenter/guest renderer does not consume these dimensions, recreate scene render targets, or guarantee that depth and motion-vector resources match the chosen extent. The SDK-enabled C++ bridge still requires a Windows build with the official Streamline SDK path; standard CI without that SDK only validates the Rust-side mode mapping and fallback.
