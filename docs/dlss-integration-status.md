@@ -161,3 +161,24 @@ This closes an association gap between a previously bound render-target pair and
 The native bridge now resolves and calls the official `slDLSSSetOptions` function for viewport 0 when a DLSS request is active and a valid output extent is available. It supplies the requested quality mode, final output dimensions, explicit SDR/HDR interpretation, and automatic exposure (no verified exposure resource is currently available). The options are set before querying the plugin's optimal render extent.
 
 `VICTORY_DLSS_HDR` defaults to SDR. Set it to `1`, `true`, `yes`, or `on` only if the game's input color buffer is HDR. This option setup is not an evaluation: frame tokens, verified camera constants, motion-vector discovery, resource tags, output allocation, `slEvaluateFeature`, and result presentation remain unimplemented.
+
+
+## Frame-based Streamline tagging mode
+
+The native initialization preferences now include
+`eUseFrameBasedResourceTagging` alongside `eDisableCLStateTracking`.
+This selects Streamline's frame-token-based resource-tagging contract before
+the renderer begins using `slSetTagForFrame`. The legacy global `slSetTag`
+path will not be introduced.
+
+This is configuration groundwork only. The host does not yet obtain a
+`sl::FrameToken`, provide verified `sl::Constants`, tag resources, or call
+`slEvaluateFeature`. The preference does not make DLSS active and does not
+change the current presentation path.
+
+The next implementation step still requires a renderer-owned frame boundary
+and authoritative temporal inputs. NVIDIA's Streamline 2.14.16 guide states
+that frame tokens are obtained at the start of the frame, frame-based tags
+must use the matching token and viewport, and all tagged resource states must
+match the command list that uses them. See the
+[official Streamline programming guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuide.md#29-tagging-resources).
