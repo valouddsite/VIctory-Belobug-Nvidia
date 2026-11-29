@@ -10,6 +10,7 @@
 #include <sl_dlss.h>
 
 #include <cstdint>
+#include <mutex>
 #include <string>
 
 namespace {
@@ -25,6 +26,10 @@ CheckFn g_check = nullptr;
 SetDeviceFn g_set_device = nullptr;
 ShutdownFn g_shutdown = nullptr;
 GetFeatureFunctionFn g_get_feature_function = nullptr;
+using SetDlssOptionsFn = sl::Result (*)(const sl::ViewportHandle&, const sl::DLSSOptions&);
+SetDlssOptionsFn g_set_dlss_options = nullptr;
+std::mutex g_dlss_api_mutex;
+const sl::ViewportHandle g_dlss_viewport{0};
 const sl::Feature g_dlss_feature = sl::kFeatureDLSS;
 const wchar_t* g_plugin_paths[1] = {};
 
@@ -138,13 +143,15 @@ extern "C" int32_t victory_streamline_set_device(void* device) {
 // settings query only: the host must still resize its scene render targets and
 // provide matching temporal inputs before it can evaluate DLSS.
 extern "C" int32_t victory_streamline_dlss_optimal_settings(
-    int32_t mode, uint32_t output_width, uint32_t output_height,
+    int32_t mode, uint32_t output_width, uint32_t output_height, int32_t hdr,
     uint32_t* render_width, uint32_t* render_height,
     uint32_t* min_width, uint32_t* min_height,
     uint32_t* max_width, uint32_t* max_height) {
     if (!g_get_feature_function || !render_width || !render_height ||
         !min_width || !min_height || !max_width || !max_height) return -10009;
     if (output_width == 0 || output_height == 0) return -10010;
+    if (hdr != 0 && hdr != 1) return -10013;
+    std::lock_guard<std::mutex> lock(g_dlss_api_mutex);
     void* raw_function = nullptr;
     const sl::Result lookup = g_get_feature_function(sl::kFeatureDLSS, "slDLSSGetOptimalSettings", raw_function);
     if (lookup != sl::Result::eOk || !raw_function) return static_cast<int32_t>(lookup);
@@ -158,6 +165,21 @@ extern "C" int32_t victory_streamline_dlss_optimal_settings(
     }
     options.outputWidth = output_width;
     options.outputHeight = output_height;
+    options.colorBuffersHDR = hdr ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+    // The host does not currently expose a verified exposure texture, so ask
+    // Streamline to use its documented automatic-exposure path.
+    options.useAutoExposure = sl::Boolean::eTrue;
+
+    void* raw_set_options = nullptr;
+    const sl::Result set_lookup = g_get_feature_function(
+        sl::kFeatureDLSS, "slDLSSSetOptions", raw_set_options);
+    if (set_lookup != sl::Result::eOk || !raw_set_options) {
+        return static_cast<int32_t>(set_lookup);
+    }
+    auto set_options = reinterpret_cast<SetDlssOptionsFn>(raw_set_options);
+    const sl::Result set_result = set_options(g_dlss_viewport, options);
+    if (set_result != sl::Result::eOk) return static_cast<int32_t>(set_result);
+
     using OptimalSettingsFn = sl::Result (*)(const sl::DLSSOptions&, sl::DLSSOptimalSettings&);
     auto get_optimal = reinterpret_cast<OptimalSettingsFn>(raw_function);
     sl::DLSSOptimalSettings settings{};
