@@ -103,10 +103,14 @@ extern "C" int32_t victory_streamline_init(const wchar_t* plugin_dir) {
     preferences.engine = sl::EngineType::eCustom;
     preferences.engineVersion = "0.1.0";
     preferences.renderAPI = sl::RenderAPI::eD3D12;
-    // Pin behavior to the packaged SDK: do not download and load unpinned OTA
-    // plugins. The renderer will explicitly tag/evaluate its own command list.
-    preferences.flags = sl::PreferenceFlags::eDisableCLStateTracking |
-                        sl::PreferenceFlags::eUseManualHooking;
+    // Keep OTA updates disabled so the packaged SDK/runtime stays pinned.
+    // Use Streamline's default automatic global hooking: this host currently
+    // calls the ordinary D3D12/DXGI entry points and does not upgrade every
+    // hooked COM interface. eUseManualHooking would silently leave those
+    // calls unintercepted until the full proxy/native interface split exists.
+    // Command-list state tracking is disabled (the SDK default); the host
+    // must restore state after any future slEvaluateFeature call.
+    preferences.flags = sl::PreferenceFlags::eDisableCLStateTracking;
 
     return static_cast<int32_t>(g_init(preferences, sl::kSDKVersion));
 }
