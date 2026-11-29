@@ -20,6 +20,48 @@ pub struct DlssOptimalSettings {
     pub max_height: u32,
 }
 
+/// Why a plugin-provided optimal-resolution result was rejected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DlssOptimalSettingsError {
+    ZeroDimension,
+    ExtentTooLarge,
+    InvalidBounds,
+    RecommendedExtentOutsideBounds,
+}
+
+impl DlssOptimalSettings {
+    /// Reject malformed plugin output before it can influence renderer planning.
+    ///
+    /// Streamline's values are advisory, but every extent must still be a
+    /// valid non-zero D3D12 2D texture extent and the recommended size must
+    /// lie inside the plugin's reported bounds.
+    pub fn validate(self) -> Result<Self, DlssOptimalSettingsError> {
+        const MAX_TEXTURE_DIMENSION: u32 = 16_384;
+        let dimensions = [
+            self.render_width, self.render_height,
+            self.min_width, self.min_height,
+            self.max_width, self.max_height,
+        ];
+        if dimensions.contains(&0) {
+            return Err(DlssOptimalSettingsError::ZeroDimension);
+        }
+        if dimensions.iter().any(|&value| value > MAX_TEXTURE_DIMENSION) {
+            return Err(DlssOptimalSettingsError::ExtentTooLarge);
+        }
+        if self.min_width > self.max_width || self.min_height > self.max_height {
+            return Err(DlssOptimalSettingsError::InvalidBounds);
+        }
+        if self.render_width < self.min_width
+            || self.render_width > self.max_width
+            || self.render_height < self.min_height
+            || self.render_height > self.max_height
+        {
+            return Err(DlssOptimalSettingsError::RecommendedExtentOutsideBounds);
+        }
+        Ok(self)
+    }
+}
+
 #[cfg(any(all(windows, victory_streamline_sdk), test))]
 fn quality_mode_code(quality: crate::dlss::Quality) -> i32 {
     match quality {
@@ -256,7 +298,21 @@ pub fn optimal_settings(quality: crate::dlss::Quality, output_width: u32, output
             tracing::warn!(result, output_width, output_height, "DLSS: optimal-resolution query failed");
             return None;
         }
-        Some(DlssOptimalSettings { render_width: width, render_height: height, min_width, min_height, max_width, max_height })
+        let settings = DlssOptimalSettings {
+            render_width: width,
+            render_height: height,
+            min_width,
+            min_height,
+            max_width,
+            max_height,
+        };
+        match settings.validate() {
+            Ok(settings) => Some(settings),
+            Err(error) => {
+                tracing::warn!(?error, output_width, output_height, ?settings, "DLSS: plugin returned invalid optimal-resolution bounds");
+                None
+            }
+        }
     }
     #[cfg(not(all(windows, victory_streamline_sdk)))]
     {
@@ -299,6 +355,53 @@ mod tests {
     fn optimal_settings_reject_zero_output_extent() {
         assert!(super::optimal_settings(crate::dlss::Quality::Quality, 0, 1440).is_none());
         assert!(super::optimal_settings(crate::dlss::Quality::Quality, 2560, 0).is_none());
+    }
+
+    #[test]
+    fn optimal_settings_accept_a_recommendation_inside_plugin_bounds() {
+        let settings = super::DlssOptimalSettings {
+            render_width: 1707, render_height: 960,
+            min_width: 1280, min_height: 720,
+            max_width: 2560, max_height: 1440,
+        };
+        assert_eq!(settings.validate(), Ok(settings));
+    }
+
+    #[test]
+    fn optimal_settings_reject_zero_or_oversized_dimensions() {
+        use super::DlssOptimalSettingsError as Error;
+        let zero = super::DlssOptimalSettings {
+            render_width: 0, render_height: 960,
+            min_width: 1280, min_height: 720,
+            max_width: 2560, max_height: 1440,
+        };
+        assert_eq!(zero.validate(), Err(Error::ZeroDimension));
+        let oversized = super::DlssOptimalSettings {
+            render_width: 1707, render_height: 960,
+            min_width: 1280, min_height: 720,
+            max_width: 16_385, max_height: 1440,
+        };
+        assert_eq!(oversized.validate(), Err(Error::ExtentTooLarge));
+    }
+
+    #[test]
+    fn optimal_settings_reject_inverted_bounds() {
+        let settings = super::DlssOptimalSettings {
+            render_width: 1707, render_height: 960,
+            min_width: 1800, min_height: 720,
+            max_width: 1600, max_height: 1440,
+        };
+        assert_eq!(settings.validate(), Err(super::DlssOptimalSettingsError::InvalidBounds));
+    }
+
+    #[test]
+    fn optimal_settings_reject_recommendations_outside_bounds() {
+        let settings = super::DlssOptimalSettings {
+            render_width: 2700, render_height: 960,
+            min_width: 1280, min_height: 720,
+            max_width: 2560, max_height: 1440,
+        };
+        assert_eq!(settings.validate(), Err(super::DlssOptimalSettingsError::RecommendedExtentOutsideBounds));
     }
 
     #[test]

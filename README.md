@@ -241,3 +241,8 @@ Without the SDK at build time or signed runtime DLLs at run time, VIctory logs t
 When `VICTORY_DLSS=1` is requested and the optional Streamline SDK/runtime is available, the presentation path asks the loaded NVIDIA DLSS plugin for its recommended internal render extent using the actual output/swap-chain dimensions and selected quality preset. The recommended, minimum and maximum dimensions are logged once per output-size/quality combination. This avoids treating the project's approximate quality scale as NVIDIA's actual mode calculation.
 
 **Important:** this does not change the guest render resolution or activate upscaling. The current presenter still copies/composites the original guest image. The result is diagnostic-only until the renderer can render scene color, depth and motion vectors at the recommended extent, apply matching jitter, tag resources and call `slEvaluateFeature`.
+
+
+### DLSS optimal-settings validation
+
+The Rust boundary now validates every extent returned by the optional NVIDIA DLSS optimal-settings query before logging or exposing it to future renderer planning. Zero dimensions, dimensions above D3D12's 2D texture limit, inverted min/max bounds and recommended extents outside the plugin's bounds are rejected with a diagnostic; the normal presentation path remains unchanged. This is defensive validation only and does not resize render targets or activate DLSS.

@@ -140,3 +140,10 @@ This is an API integration step, not yet dynamic-resolution integration. The pre
 When `VICTORY_DLSS=1` is set, the host presenter passes the actual presented texture dimensions to the request diagnostic. If Streamline was initialized, the selected D3D12 adapter reports DLSS support, and the native SDK bridge is present, the plugin's `slDLSSGetOptimalSettings` result is logged for the selected quality preset. The query is repeated when output dimensions or quality change, and the recommended render dimensions plus min/max bounds are reported. This avoids applying the project's approximate scale table as if it were NVIDIA's actual mode calculation.
 
 This remains an observation-only integration. No render targets are resized, no scene rendering is redirected, and the original present path is unchanged. If the SDK/runtime is absent or the adapter/plugin query fails, no recommendation is logged and normal presentation continues. The remaining work is still the actual scene input pipeline (color/depth/motion vectors), camera jitter and history, frame resource tagging, options/constants, evaluation, state restoration and output presentation.
+
+
+## Validation of NVIDIA optimal-settings results
+
+The Rust Streamline boundary now rejects malformed plugin output before the recommended render extent can be used by later renderer work. All six dimensions (recommended, minimum and maximum) must be non-zero and within the D3D12 2D texture dimension limit; minimum bounds must not exceed maximum bounds; and the recommended width/height must lie within the reported bounds. Rejected results are logged and treated as unavailable, leaving normal presentation untouched.
+
+This protects the next resolution-management stage from invalid native-plugin values. It does not prove that the selected extent is supported by every guest render target, and it does not allocate, resize or transition any GPU resource.
