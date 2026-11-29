@@ -68,6 +68,7 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 | Host Direct3D 12 swap chain | Implemented in the host presenter |
 | Current presentation | Copies the guest output texture, or composites the Series S planes, into the swap-chain back buffer |
 | Streamline bootstrap | Optional native bridge initializes before D3D12 Agility, validates the interposer signature/publisher, requests DLSS only, probes support and binds the host device; requires an externally supplied pinned SDK/runtime |
+| Streamline frame-tagging mode | Frame-based resource tagging preference is enabled for the future `slSetTagForFrame` path; no frame token, resource tags or evaluation call is active yet |
 | DLSS optimal-resolution API | Native bridge can query the recommended render extent for the four quality presets; the host does not yet apply it to guest render targets |
 | Streamline SDK | Optional SDK bridge implemented; no SDK binaries are vendored or present in standard CI |
 | DLSS Super Resolution | Not active; no DLSS output is claimed |
