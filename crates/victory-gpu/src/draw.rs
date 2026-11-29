@@ -1219,6 +1219,8 @@ impl State {
                             color_copy,
                             depth_copy,
                             list as *const HostList as usize,
+                            depth_view.Format.0 as u32,
+                            depth_view.ViewDimension.0 as u32,
                         );
                     } else {
                         crate::dlss::invalidate_present_depth_candidate(candidate_frame, color_key);
