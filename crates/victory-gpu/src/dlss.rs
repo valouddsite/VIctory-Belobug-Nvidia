@@ -2432,7 +2432,7 @@ mod dlss_output_allocation_policy_tests {
 
 #[cfg(test)]
 mod request_config_tests {
-    use super::{parse_request_config, Quality};
+    use super::{parse_hdr_config, parse_request_config, Quality};
 
     #[test]
     fn hdr_config_is_explicit_and_defaults_to_sdr() {
