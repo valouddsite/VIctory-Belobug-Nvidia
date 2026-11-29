@@ -1672,6 +1672,14 @@ pub fn parse_request_config(
     }
 }
 
+/// Explicitly select the color-buffer transfer domain used by Streamline.
+/// SDR is the safe default; HDR must be opted into by the caller.
+pub fn parse_hdr_config(value: Option<&str>) -> bool {
+    value.is_some_and(|value| {
+        matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
+    })
+}
+
 /// Warn once if a user explicitly requests DLSS. The current frame path
 /// remains unchanged and is presented normally.
 pub fn report_requested_but_unavailable(output_width: u32, output_height: u32) {
@@ -1682,21 +1690,26 @@ pub fn report_requested_but_unavailable(output_width: u32, output_height: u32) {
         parse_request_config(enabled.as_deref(), quality.as_deref())
     });
     if !request.enabled { return; }
+    static HDR: OnceLock<bool> = OnceLock::new();
+    let hdr = *HDR.get_or_init(|| {
+        let value = std::env::var("VICTORY_DLSS_HDR").ok();
+        parse_hdr_config(value.as_deref())
+    });
 
-    // Query NVIDIA's actual mode calculation for the current output extent.
-    // This is diagnostic only: it does not resize or redirect guest rendering.
-    if let Some(settings) = crate::streamline::optimal_settings(request.quality, output_width, output_height) {
-        static LAST_QUERY: OnceLock<std::sync::Mutex<Option<(u32, u32, Quality)>>> = OnceLock::new();
-        let key = (output_width, output_height, request.quality);
+    // Query NVIDIA's optimal source extent and configure the DLSS viewport
+    // options. This still does not tag inputs or execute the upscaling pass.
+    if let Some(settings) = crate::streamline::optimal_settings(request.quality, output_width, output_height, hdr) {
+        static LAST_QUERY: OnceLock<std::sync::Mutex<Option<(u32, u32, Quality, bool)>>> = OnceLock::new();
+        let key = (output_width, output_height, request.quality, hdr);
         let mut last = LAST_QUERY.get_or_init(|| std::sync::Mutex::new(None))
             .lock().unwrap_or_else(|e| e.into_inner());
         if *last != Some(key) {
             tracing::info!(
-                output_width, output_height, quality = ?request.quality,
+                output_width, output_height, quality = ?request.quality, hdr,
                 render_width = settings.render_width, render_height = settings.render_height,
                 min_width = settings.min_width, min_height = settings.min_height,
                 max_width = settings.max_width, max_height = settings.max_height,
-                "DLSS plugin optimal render extent (diagnostic only; current renderer still presents the original image)"
+                "DLSS plugin optimal render extent and viewport options configured (renderer still presents the original image)"
             );
             *last = Some(key);
         }
@@ -1705,6 +1718,7 @@ pub fn report_requested_but_unavailable(output_width: u32, output_height: u32) {
     static REPORTED: OnceLock<()> = OnceLock::new();
     REPORTED.get_or_init(|| {
         if request.invalid_quality { tracing::warn!("unrecognized VICTORY_DLSS_QUALITY; defaulting to quality"); }
+        tracing::info!(hdr, "DLSS: VICTORY_DLSS_HDR controls whether Streamline treats input color as HDR; default is SDR");
         tracing::warn!(
             quality = ?request.quality,
             "DLSS was requested but is NOT active: Streamline bootstrap and optimal-resolution query are available when the official SDK/runtime is installed, but the renderer still lacks verified per-frame motion vectors, jitter, resource tagging and DLSS evaluation; using the normal presentation path"
@@ -2418,7 +2432,19 @@ mod dlss_output_allocation_policy_tests {
 
 #[cfg(test)]
 mod request_config_tests {
-    use super::{parse_request_config, Quality};
+    use super::{parse_hdr_config, parse_request_config, Quality};
+
+    #[test]
+    fn hdr_config_is_explicit_and_defaults_to_sdr() {
+        assert!(!parse_hdr_config(None));
+        assert!(!parse_hdr_config(Some("")));
+        assert!(!parse_hdr_config(Some("0")));
+        assert!(!parse_hdr_config(Some("false")));
+        assert!(parse_hdr_config(Some("1")));
+        assert!(parse_hdr_config(Some("TRUE")));
+        assert!(parse_hdr_config(Some(" yes ")));
+        assert!(parse_hdr_config(Some("On")));
+    }
 
     #[test]
     fn dlss_request_is_disabled_when_variable_is_missing_empty_or_zero() {

@@ -154,3 +154,10 @@ This protects the next resolution-management stage from invalid native-plugin va
 The frame-local depth candidate now carries the DSV format and view dimension that were used when the title bound the color/depth pair. At the presentation boundary, the candidate is consumed only after its recording submission has completed, its host color resource identity matches the exact ID3D12Resource selected for presentation, and its color/depth descriptors pass a second compatibility check. Mismatches are rejected and logged; the normal copy/composite presentation path is unchanged.
 
 This closes an association gap between a previously bound render-target pair and the actual image sent to the host window. It does not provide motion vectors or temporal history, does not create a DLSS output target, and does not call slSetTagForFrame or slEvaluateFeature.
+
+
+## Streamline DLSS viewport options
+
+The native bridge now resolves and calls the official `slDLSSSetOptions` function for viewport 0 when a DLSS request is active and a valid output extent is available. It supplies the requested quality mode, final output dimensions, explicit SDR/HDR interpretation, and automatic exposure (no verified exposure resource is currently available). The options are set before querying the plugin's optimal render extent.
+
+`VICTORY_DLSS_HDR` defaults to SDR. Set it to `1`, `true`, `yes`, or `on` only if the game's input color buffer is HDR. This option setup is not an evaluation: frame tokens, verified camera constants, motion-vector discovery, resource tags, output allocation, `slEvaluateFeature`, and result presentation remain unimplemented.
