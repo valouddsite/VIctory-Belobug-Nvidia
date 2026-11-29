@@ -686,6 +686,8 @@ pub(crate) struct PresentedDepthCandidate {
     depth: std::sync::Arc<crate::resource::HostTexture>,
     recording_list: usize,
     submission: Option<u64>,
+    depth_view_format: u32,
+    depth_view_dimension: u32,
 }
 
 #[cfg(windows)]
@@ -734,6 +736,8 @@ pub(crate) fn register_present_depth_candidate(
     color: std::sync::Arc<crate::resource::HostTexture>,
     depth: std::sync::Arc<crate::resource::HostTexture>,
     recording_list: usize,
+    depth_view_format: u32,
+    depth_view_dimension: u32,
 ) {
     let candidates = PRESENT_DEPTH_CANDIDATES
         .get_or_init(|| std::sync::Mutex::new(FrameCandidateRegistry::default()));
@@ -743,7 +747,14 @@ pub(crate) fn register_present_depth_candidate(
         .register(
             frame,
             color_resource,
-            PresentedDepthCandidate { color, depth, recording_list, submission: None },
+            PresentedDepthCandidate {
+                color,
+                depth,
+                recording_list,
+                submission: None,
+                depth_view_format,
+                depth_view_dimension,
+            },
         );
 }
 
@@ -779,12 +790,58 @@ pub(crate) fn consume_present_depth_candidate(
     frame: u64,
     color_resource: usize,
     finished_submission: u64,
+    presented_color: &windows::Win32::Graphics::Direct3D12::ID3D12Resource,
 ) -> Option<PresentedDepthCandidate> {
+    use windows::core::Interface;
+
     let candidates = PRESENT_DEPTH_CANDIDATES.get()?;
     let candidate = candidates
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .consume_completed(frame, color_resource, finished_submission)?;
+
+    // The title may bind several render targets before presenting one of
+    // them. Require the exact host resource selected by the presenter, not
+    // merely a matching guest handle/frame pair.
+    if candidate.color.texture.as_raw() != presented_color.as_raw() {
+        tracing::warn!(
+            frame,
+            color_resource,
+            "DLSS preflight: bound color/depth candidate does not match the exact presented host texture"
+        );
+        return None;
+    }
+
+    // Re-check the descriptors at consumption time. The candidate is only
+    // metadata for a possible future DLSS input; no barriers or evaluation
+    // are recorded here.
+    let color_desc = unsafe { candidate.color.texture.GetDesc() };
+    let depth_desc = unsafe { candidate.depth.texture.GetDesc() };
+    let info = |desc: windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC| TextureInfo {
+        width: desc.Width.min(u64::from(u32::MAX)) as u32,
+        height: desc.Height,
+        samples: desc.SampleDesc.Count,
+        dimension: desc.Dimension.0 as u32,
+        array_size: desc.DepthOrArraySize as u32,
+        flags: desc.Flags.0 as u32,
+    };
+    let status = validate_depth_pair(
+        info(color_desc),
+        info(depth_desc),
+        candidate.depth_view_format,
+        candidate.depth_view_dimension,
+    );
+    report_depth_pair_status(status);
+    if status != DepthPairStatus::Compatible {
+        tracing::warn!(
+            frame,
+            color_resource,
+            ?status,
+            "DLSS preflight: presented color/depth candidate failed its final descriptor validation"
+        );
+        return None;
+    }
+
     // Snapshot the existing host state tracker for diagnostics only. The
     // values are not a proof of GPU visibility and do not trigger barriers.
     use std::sync::atomic::Ordering;
