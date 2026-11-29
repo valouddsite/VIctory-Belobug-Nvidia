@@ -7,6 +7,28 @@
 //! Without either dependency, the renderer keeps its existing non-DLSS path.
 
 use std::sync::OnceLock;
+
+/// Render-resolution bounds returned by the loaded Streamline DLSS plugin.
+/// Advisory only until the host renderer resizes its scene targets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DlssOptimalSettings {
+    pub render_width: u32,
+    pub render_height: u32,
+    pub min_width: u32,
+    pub min_height: u32,
+    pub max_width: u32,
+    pub max_height: u32,
+}
+
+#[cfg(any(all(windows, victory_streamline_sdk), test))]
+fn quality_mode_code(quality: crate::dlss::Quality) -> i32 {
+    match quality {
+        crate::dlss::Quality::Quality => 0,
+        crate::dlss::Quality::Balanced => 1,
+        crate::dlss::Quality::Performance => 2,
+        crate::dlss::Quality::UltraPerformance => 3,
+    }
+}
 #[cfg(all(windows, victory_streamline_sdk))]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(all(windows, victory_streamline_sdk))]
@@ -101,6 +123,8 @@ static PREPARED: OnceLock<bool> = OnceLock::new();
 #[cfg(all(windows, victory_streamline_sdk))]
 static INITIALIZED: AtomicBool = AtomicBool::new(false);
 #[cfg(all(windows, victory_streamline_sdk))]
+static DLSS_SUPPORTED: AtomicBool = AtomicBool::new(false);
+#[cfg(all(windows, victory_streamline_sdk))]
 static CONTRACT: Mutex<StreamlineStartupContract> = Mutex::new(StreamlineStartupContract::new());
 
 #[cfg(all(windows, victory_streamline_sdk))]
@@ -109,6 +133,12 @@ unsafe extern "C" {
     fn victory_streamline_check_dlss(luid: *const u8, luid_size: u32) -> i32;
     fn victory_streamline_set_device(device: *mut std::ffi::c_void) -> i32;
     fn victory_streamline_shutdown() -> i32;
+    fn victory_streamline_dlss_optimal_settings(
+        mode: i32, output_width: u32, output_height: u32,
+        render_width: *mut u32, render_height: *mut u32,
+        min_width: *mut u32, min_height: *mut u32,
+        max_width: *mut u32, max_height: *mut u32,
+    ) -> i32;
 }
 
 #[cfg(all(windows, victory_streamline_sdk))]
@@ -193,6 +223,7 @@ pub(crate) fn bind_device(device: &windows::Win32::Graphics::Direct3D12::ID3D12D
         tracing::error!(?error, "DLSS: feature-query lifecycle contract failed");
         return;
     }
+    DLSS_SUPPORTED.store(result == 0, Ordering::Release);
     if result == 0 {
         tracing::info!("DLSS: selected D3D12 adapter reports DLSS support");
     } else {
@@ -203,6 +234,36 @@ pub(crate) fn bind_device(device: &windows::Win32::Graphics::Direct3D12::ID3D12D
 #[cfg(all(windows, not(victory_streamline_sdk)))]
 pub(crate) fn bind_device(_device: &windows::Win32::Graphics::Direct3D12::ID3D12Device) {}
 
+/// Query the loaded DLSS plugin for its recommended source resolution.
+/// The renderer does not yet consume this result to resize guest scene targets.
+pub fn optimal_settings(quality: crate::dlss::Quality, output_width: u32, output_height: u32) -> Option<DlssOptimalSettings> {
+    if output_width == 0 || output_height == 0 { return None; }
+    #[cfg(all(windows, victory_streamline_sdk))]
+    {
+        if !INITIALIZED.load(Ordering::Acquire) || !DLSS_SUPPORTED.load(Ordering::Acquire) { return None; }
+        let phase = CONTRACT.lock().unwrap_or_else(|e| e.into_inner()).phase();
+        if phase != StreamlinePhase::FeatureSupportChecked { return None; }
+        let (mut width, mut height, mut min_width, mut min_height, mut max_width, mut max_height) = (0, 0, 0, 0, 0, 0);
+        // SAFETY: all output pointers refer to live local u32 values; the bridge validates dimensions.
+        let result = unsafe {
+            victory_streamline_dlss_optimal_settings(
+                quality_mode_code(quality), output_width, output_height,
+                &mut width, &mut height, &mut min_width, &mut min_height,
+                &mut max_width, &mut max_height,
+            )
+        };
+        if result != 0 {
+            tracing::warn!(result, output_width, output_height, "DLSS: optimal-resolution query failed");
+            return None;
+        }
+        Some(DlssOptimalSettings { render_width: width, render_height: height, min_width, min_height, max_width, max_height })
+    }
+    #[cfg(not(all(windows, victory_streamline_sdk)))]
+    {
+        let _ = (quality, output_width, output_height);
+        None
+    }
+}
 /// Shut down Streamline after the GPU-using command has finished. The host
 /// D3D12 device is process-owned and remains alive until process exit.
 pub fn shutdown() {
@@ -223,7 +284,22 @@ pub fn shutdown() {
 
 #[cfg(test)]
 mod tests {
-    use super::{GraphicsApi, StartupOrderError, StreamlinePhase, StreamlineStartupContract};
+    use super::{quality_mode_code, GraphicsApi, StartupOrderError, StreamlinePhase, StreamlineStartupContract};
+
+    #[test]
+    fn quality_presets_map_to_streamline_dlss_modes() {
+        use crate::dlss::Quality;
+        assert_eq!(quality_mode_code(Quality::Quality), 0);
+        assert_eq!(quality_mode_code(Quality::Balanced), 1);
+        assert_eq!(quality_mode_code(Quality::Performance), 2);
+        assert_eq!(quality_mode_code(Quality::UltraPerformance), 3);
+    }
+
+    #[test]
+    fn optimal_settings_reject_zero_output_extent() {
+        assert!(super::optimal_settings(crate::dlss::Quality::Quality, 0, 1440).is_none());
+        assert!(super::optimal_settings(crate::dlss::Quality::Quality, 2560, 0).is_none());
+    }
 
     #[test]
     fn initialization_must_precede_first_graphics_api_call() {

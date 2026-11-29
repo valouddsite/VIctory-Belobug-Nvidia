@@ -7,6 +7,7 @@
 
 #include <sl.h>
 #include <sl_consts.h>
+#include <sl_dlss.h>
 
 #include <cstdint>
 #include <string>
@@ -18,10 +19,12 @@ using InitFn = sl::Result (*)(const sl::Preferences&, uint64_t);
 using CheckFn = sl::Result (*)(sl::Feature, const sl::AdapterInfo&);
 using SetDeviceFn = sl::Result (*)(void*);
 using ShutdownFn = sl::Result (*)();
+using GetFeatureFunctionFn = sl::Result (*)(sl::Feature, const char*, void*&);
 InitFn g_init = nullptr;
 CheckFn g_check = nullptr;
 SetDeviceFn g_set_device = nullptr;
 ShutdownFn g_shutdown = nullptr;
+GetFeatureFunctionFn g_get_feature_function = nullptr;
 const sl::Feature g_dlss_feature = sl::kFeatureDLSS;
 const wchar_t* g_plugin_paths[1] = {};
 
@@ -91,7 +94,8 @@ extern "C" int32_t victory_streamline_init(const wchar_t* plugin_dir) {
     g_check = load_export<CheckFn>(g_module, "slIsFeatureSupported");
     g_set_device = load_export<SetDeviceFn>(g_module, "slSetD3DDevice");
     g_shutdown = load_export<ShutdownFn>(g_module, "slShutdown");
-    if (!g_init || !g_check || !g_set_device || !g_shutdown) return -10005;
+    g_get_feature_function = load_export<GetFeatureFunctionFn>(g_module, "slGetFeatureFunction");
+    if (!g_init || !g_check || !g_set_device || !g_shutdown || !g_get_feature_function) return -10005;
 
     g_plugin_paths[0] = g_plugin_dir.c_str();
     sl::Preferences preferences{};
@@ -130,6 +134,44 @@ extern "C" int32_t victory_streamline_set_device(void* device) {
     return static_cast<int32_t>(g_set_device(device));
 }
 
+// Query the render extent recommended by the loaded DLSS plugin. This is a
+// settings query only: the host must still resize its scene render targets and
+// provide matching temporal inputs before it can evaluate DLSS.
+extern "C" int32_t victory_streamline_dlss_optimal_settings(
+    int32_t mode, uint32_t output_width, uint32_t output_height,
+    uint32_t* render_width, uint32_t* render_height,
+    uint32_t* min_width, uint32_t* min_height,
+    uint32_t* max_width, uint32_t* max_height) {
+    if (!g_get_feature_function || !render_width || !render_height ||
+        !min_width || !min_height || !max_width || !max_height) return -10009;
+    if (output_width == 0 || output_height == 0) return -10010;
+    void* raw_function = nullptr;
+    const sl::Result lookup = g_get_feature_function(sl::kFeatureDLSS, "slDLSSGetOptimalSettings", raw_function);
+    if (lookup != sl::Result::eOk || !raw_function) return static_cast<int32_t>(lookup);
+    sl::DLSSOptions options{};
+    switch (mode) {
+        case 0: options.mode = sl::DLSSMode::eMaxQuality; break;
+        case 1: options.mode = sl::DLSSMode::eBalanced; break;
+        case 2: options.mode = sl::DLSSMode::eMaxPerformance; break;
+        case 3: options.mode = sl::DLSSMode::eUltraPerformance; break;
+        default: return -10011;
+    }
+    options.outputWidth = output_width;
+    options.outputHeight = output_height;
+    using OptimalSettingsFn = sl::Result (*)(const sl::DLSSOptions&, sl::DLSSOptimalSettings&);
+    auto get_optimal = reinterpret_cast<OptimalSettingsFn>(raw_function);
+    sl::DLSSOptimalSettings settings{};
+    const sl::Result result = get_optimal(options, settings);
+    if (result != sl::Result::eOk) return static_cast<int32_t>(result);
+    if (settings.optimalRenderWidth == 0 || settings.optimalRenderHeight == 0) return -10012;
+    *render_width = settings.optimalRenderWidth;
+    *render_height = settings.optimalRenderHeight;
+    *min_width = settings.renderWidthMin;
+    *min_height = settings.renderHeightMin;
+    *max_width = settings.renderWidthMax;
+    *max_height = settings.renderHeightMax;
+    return 0;
+}
 extern "C" int32_t victory_streamline_shutdown() {
     if (!g_shutdown) return -10008;
     return static_cast<int32_t>(g_shutdown());
