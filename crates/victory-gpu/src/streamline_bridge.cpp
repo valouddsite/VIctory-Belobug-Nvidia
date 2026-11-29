@@ -170,14 +170,16 @@ extern "C" int32_t victory_streamline_dlss_optimal_settings(
     // Streamline to use its documented automatic-exposure path.
     options.useAutoExposure = sl::Boolean::eTrue;
 
-    void* raw_set_options = nullptr;
-    const sl::Result set_lookup = g_get_feature_function(
-        sl::kFeatureDLSS, "slDLSSSetOptions", raw_set_options);
-    if (set_lookup != sl::Result::eOk || !raw_set_options) {
-        return static_cast<int32_t>(set_lookup);
+    if (!g_set_dlss_options) {
+        void* raw_set_options = nullptr;
+        const sl::Result set_lookup = g_get_feature_function(
+            sl::kFeatureDLSS, "slDLSSSetOptions", raw_set_options);
+        if (set_lookup != sl::Result::eOk || !raw_set_options) {
+            return static_cast<int32_t>(set_lookup);
+        }
+        g_set_dlss_options = reinterpret_cast<SetDlssOptionsFn>(raw_set_options);
     }
-    auto set_options = reinterpret_cast<SetDlssOptionsFn>(raw_set_options);
-    const sl::Result set_result = set_options(g_dlss_viewport, options);
+    const sl::Result set_result = g_set_dlss_options(g_dlss_viewport, options);
     if (set_result != sl::Result::eOk) return static_cast<int32_t>(set_result);
 
     using OptimalSettingsFn = sl::Result (*)(const sl::DLSSOptions&, sl::DLSSOptimalSettings&);
