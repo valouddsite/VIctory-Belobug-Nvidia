@@ -246,3 +246,8 @@ When `VICTORY_DLSS=1` is requested and the optional Streamline SDK/runtime is av
 ### DLSS optimal-settings validation
 
 The Rust boundary now validates every extent returned by the optional NVIDIA DLSS optimal-settings query before logging or exposing it to future renderer planning. Zero dimensions, dimensions above D3D12's 2D texture limit, inverted min/max bounds and recommended extents outside the plugin's bounds are rejected with a diagnostic; the normal presentation path remains unchanged. This is defensive validation only and does not resize render targets or activate DLSS.
+
+
+### DLSS presented depth-candidate verification
+
+The frame-local color/depth candidate now retains the exact depth-view format and dimension used by the title. At presentation, the candidate is accepted only if its host color resource is the exact texture being presented, its recording submission has completed, and the color/depth descriptors still pass the depth-pair validation. A mismatch or changed/unsupported descriptor drops the candidate safely. This is still preflight metadata only: it does not create motion vectors, apply camera jitter, tag Streamline resources or evaluate DLSS.

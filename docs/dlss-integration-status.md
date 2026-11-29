@@ -147,3 +147,10 @@ This remains an observation-only integration. No render targets are resized, no 
 The Rust Streamline boundary now rejects malformed plugin output before the recommended render extent can be used by later renderer work. All six dimensions (recommended, minimum and maximum) must be non-zero and within the D3D12 2D texture dimension limit; minimum bounds must not exceed maximum bounds; and the recommended width/height must lie within the reported bounds. Rejected results are logged and treated as unavailable, leaving normal presentation untouched.
 
 This protects the next resolution-management stage from invalid native-plugin values. It does not prove that the selected extent is supported by every guest render target, and it does not allocate, resize or transition any GPU resource.
+
+
+## Presented color/depth identity gate
+
+The frame-local depth candidate now carries the DSV format and view dimension that were used when the title bound the color/depth pair. At the presentation boundary, the candidate is consumed only after its recording submission has completed, its host color resource identity matches the exact ID3D12Resource selected for presentation, and its color/depth descriptors pass a second compatibility check. Mismatches are rejected and logged; the normal copy/composite presentation path is unchanged.
+
+This closes an association gap between a previously bound render-target pair and the actual image sent to the host window. It does not provide motion vectors or temporal history, does not create a DLSS output target, and does not call slSetTagForFrame or slEvaluateFeature.

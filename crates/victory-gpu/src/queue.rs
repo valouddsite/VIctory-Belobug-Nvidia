@@ -1131,6 +1131,7 @@ fn show_planes(
             what.frame,
             what.resource,
             finished_submission,
+            texture,
         ))
         .flatten();
     let _depth_candidate = if depth_candidate.is_some() && !gpu_submissions_quiescent() {
