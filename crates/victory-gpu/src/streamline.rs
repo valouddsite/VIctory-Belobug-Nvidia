@@ -353,8 +353,8 @@ mod tests {
 
     #[test]
     fn optimal_settings_reject_zero_output_extent() {
-        assert!(super::optimal_settings(crate::dlss::Quality::Quality, 0, 1440).is_none());
-        assert!(super::optimal_settings(crate::dlss::Quality::Quality, 2560, 0).is_none());
+        assert!(super::optimal_settings(crate::dlss::Quality::Quality, 0, 1440, false).is_none());
+        assert!(super::optimal_settings(crate::dlss::Quality::Quality, 2560, 0, false).is_none());
     }
 
     #[test]
