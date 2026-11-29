@@ -176,7 +176,7 @@ unsafe extern "C" {
     fn victory_streamline_set_device(device: *mut std::ffi::c_void) -> i32;
     fn victory_streamline_shutdown() -> i32;
     fn victory_streamline_dlss_optimal_settings(
-        mode: i32, output_width: u32, output_height: u32,
+        mode: i32, output_width: u32, output_height: u32, hdr: i32,
         render_width: *mut u32, render_height: *mut u32,
         min_width: *mut u32, min_height: *mut u32,
         max_width: *mut u32, max_height: *mut u32,
@@ -278,7 +278,7 @@ pub(crate) fn bind_device(_device: &windows::Win32::Graphics::Direct3D12::ID3D12
 
 /// Query the loaded DLSS plugin for its recommended source resolution.
 /// The renderer does not yet consume this result to resize guest scene targets.
-pub fn optimal_settings(quality: crate::dlss::Quality, output_width: u32, output_height: u32) -> Option<DlssOptimalSettings> {
+pub fn optimal_settings(quality: crate::dlss::Quality, output_width: u32, output_height: u32, hdr: bool) -> Option<DlssOptimalSettings> {
     if output_width == 0 || output_height == 0 { return None; }
     #[cfg(all(windows, victory_streamline_sdk))]
     {
@@ -289,7 +289,7 @@ pub fn optimal_settings(quality: crate::dlss::Quality, output_width: u32, output
         // SAFETY: all output pointers refer to live local u32 values; the bridge validates dimensions.
         let result = unsafe {
             victory_streamline_dlss_optimal_settings(
-                quality_mode_code(quality), output_width, output_height,
+                quality_mode_code(quality), output_width, output_height, i32::from(hdr),
                 &mut width, &mut height, &mut min_width, &mut min_height,
                 &mut max_width, &mut max_height,
             )
@@ -316,7 +316,7 @@ pub fn optimal_settings(quality: crate::dlss::Quality, output_width: u32, output
     }
     #[cfg(not(all(windows, victory_streamline_sdk)))]
     {
-        let _ = (quality, output_width, output_height);
+        let _ = (quality, output_width, output_height, hdr);
         None
     }
 }
