@@ -234,3 +234,10 @@ victory run ...
 ```
 
 Without the SDK at build time or signed runtime DLLs at run time, VIctory logs the reason and keeps the normal renderer. **This is not yet active DLSS upscaling:** scene inputs, frame tagging, constants, evaluation and output integration remain unfinished. See [the DLSS integration status](docs/dlss-integration-status.md).
+
+
+### DLSS optimal-resolution diagnostics
+
+When `VICTORY_DLSS=1` is requested and the optional Streamline SDK/runtime is available, the presentation path asks the loaded NVIDIA DLSS plugin for its recommended internal render extent using the actual output/swap-chain dimensions and selected quality preset. The recommended, minimum and maximum dimensions are logged once per output-size/quality combination. This avoids treating the project's approximate quality scale as NVIDIA's actual mode calculation.
+
+**Important:** this does not change the guest render resolution or activate upscaling. The current presenter still copies/composites the original guest image. The result is diagnostic-only until the renderer can render scene color, depth and motion vectors at the recommended extent, apply matching jitter, tag resources and call `slEvaluateFeature`.
