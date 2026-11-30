@@ -50,6 +50,7 @@ Environment variables:
 | `VICTORY_DLSS_QUALITY=balanced` | Store the future target preset name |
 | `VICTORY_DLSS_QUALITY=performance` | Store the future target preset name |
 | `VICTORY_DLSS_QUALITY=ultra-performance` | Store the future target preset name |
+| `VICTORY_DLSS_HDR=1` | Treat the tagged DLSS color input as HDR; default is SDR |
 
 These variables do not activate upscaling. The resolution scales in the preflight module are planning values only and are not applied to guest rendering resources.
 
@@ -116,7 +117,7 @@ When built on Windows with `VICTORY_STREAMLINE_SDK_DIR` set to an official SDK r
 
 At runtime, `VICTORY_STREAMLINE_DIR` must point to the folder containing the signed runtime binaries (normally the SDK's `bin/x64` folder). If unset, the executable also checks `Streamline/bin/x64` and `bin/x64` beside itself. Once the host D3D12 device exists, `Host::create` calls `slSetD3DDevice` and checks DLSS support for that device's adapter LUID. The process calls `slShutdown` after the GPU command completes. Missing SDK/runtime, signature failure, initialization failure or unsupported adapter all keep the existing renderer path available.
 
-This bridge establishes **real Streamline initialization and device binding only**. Automatic hooking is used for now. A future switch to manual hooking requires a carefully ordered `slUpgradeInterface` path for the device, DXGI factory/swap chain, command queues and any other hooked interfaces, while using native interfaces for non-hooked calls and ensuring `presentCommon()` runs exactly once per frame. The bridge does not yet tag color/depth/motion-vector resources, set frame constants, configure DLSS options, evaluate DLSS, or present a DLSS output. The renderer therefore must not report DLSS as active yet. The optional native C++ bridge is compiled only when the SDK path is configured; CI without the SDK validates the Rust fallback and lifecycle logic but does not compile or exercise NVIDIA binaries.
+This bridge establishes **real Streamline initialization and device binding only**. Automatic hooking is used for now. A future switch to manual hooking requires a carefully ordered `slUpgradeInterface` path for the device, DXGI factory/swap chain, command queues and any other hooked interfaces, while using native interfaces for non-hooked calls and ensuring `presentCommon()` runs exactly once per frame. The bridge can configure the DLSS viewport options and query the plugin's recommended render extent, but it does not yet tag color/depth/motion-vector resources, set frame constants, evaluate DLSS, or present a DLSS output. The renderer therefore must not report DLSS as active yet. The optional native C++ bridge is compiled only when the SDK path is configured; CI without the SDK validates the Rust fallback and lifecycle logic but does not compile or exercise NVIDIA binaries.
 
 
 ## Streamline hooking mode correction
@@ -139,7 +140,7 @@ This is an API integration step, not yet dynamic-resolution integration. The pre
 
 When `VICTORY_DLSS=1` is set, the host presenter passes the actual presented texture dimensions to the request diagnostic. If Streamline was initialized, the selected D3D12 adapter reports DLSS support, and the native SDK bridge is present, the plugin's `slDLSSGetOptimalSettings` result is logged for the selected quality preset. The query is repeated when output dimensions or quality change, and the recommended render dimensions plus min/max bounds are reported. This avoids applying the project's approximate scale table as if it were NVIDIA's actual mode calculation.
 
-This remains an observation-only integration. No render targets are resized, no scene rendering is redirected, and the original present path is unchanged. If the SDK/runtime is absent or the adapter/plugin query fails, no recommendation is logged and normal presentation continues. The remaining work is still the actual scene input pipeline (color/depth/motion vectors), camera jitter and history, frame resource tagging, options/constants, evaluation, state restoration and output presentation.
+This remains an observation-only integration. The configured viewport options are supplied to Streamline, and the successful optimal-settings result is cached for an unchanged output extent, quality preset and HDR selection; calls into Streamline are serialized because its feature functions are not thread-safe. No render targets are resized, no scene rendering is redirected, and the original present path is unchanged. If the SDK/runtime is absent or the adapter/plugin query fails, no recommendation is logged and normal presentation continues. The remaining work is still the actual scene input pipeline (color/depth/motion vectors), camera jitter and history, frame resource tagging, constants, evaluation, state restoration and output presentation.
 
 
 ## Validation of NVIDIA optimal-settings results
