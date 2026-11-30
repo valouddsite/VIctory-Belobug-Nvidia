@@ -85,6 +85,12 @@ Official references:
 - [NVIDIA Streamline programming guide — initialization, feature support, tagging, evaluation and security](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuide.md)
 - [NVIDIA DLSS Super Resolution programming guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md)
 
+## Pixel-shader MRT export correlation
+
+When `VICTORY_DLSS_MRT_TRACE=1` is enabled, pipeline creation also decodes the native pixel shader's export metadata and logs its MRT slot bit mask with the shader hash. The draw layer separately logs the actual RTV view/resource signatures. Together these records help correlate the shader's declared output slots with the host's bound render targets.
+
+This correlation remains structural, not semantic. The export mask does not establish that a target contains motion vectors, nor their encoding, units, direction, jitter relationship or previous-frame validity. It must not be used by itself to tag a Streamline motion-vector resource.
+
 ## Render-target discovery diagnostics
 
 The draw layer can optionally trace the actual D3D12 render-target views bound by the guest. Set `VICTORY_DLSS_MRT_TRACE=1` before launch to log each distinct signature once: RTV slot, view format/dimension, resource format/dimension, width/height, sample count, array size and resource flags. The trace is capped at 128 distinct signatures per process and is disabled by default.

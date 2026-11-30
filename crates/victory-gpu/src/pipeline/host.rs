@@ -411,10 +411,46 @@ fn refuse(reason: &'static str, shaders: &[Arc<Shader>]) -> Option<HostPipeline>
     None
 }
 
+/// Correlate native pixel-shader MRT export metadata with the bound RTV
+/// signatures emitted by draw::State::set_targets. This is diagnostic only:
+/// an export slot does not identify the semantic contents of that target.
+fn trace_dlss_pixel_exports(shaders: &[Arc<Shader>]) {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ENABLED.get_or_init(|| {
+        matches!(
+            std::env::var("VICTORY_DLSS_MRT_TRACE").as_deref(),
+            Ok("1" | "true" | "yes" | "on")
+        )
+    }) {
+        return;
+    }
+    for shader in shaders.iter().filter(|shader| shader.stage == "pixel") {
+        let Some(programs) = shader.programs() else {
+            tracing::debug!(
+                target: "victory_gpu::dlss_mrt",
+                shader_hash = %shader.hash,
+                "pixel shader has no decoded native MRT export metadata"
+            );
+            continue;
+        };
+        for program in programs.iter().filter(|program| program.stage == victory_shader::HwStage::Ps) {
+            if let Some(mask) = program.pixel_shader_export_mask() {
+                tracing::info!(
+                    target: "victory_gpu::dlss_mrt",
+                    shader_hash = %shader.hash,
+                    export_mask = format_args!("{mask:#04x}"),
+                    "DLSS MRT discovery: native pixel shader declares these MRT export slots; semantic meaning is not inferred"
+                );
+            }
+        }
+    }
+}
+
 impl HostPipeline {
     /// A host pipeline for vertex and pixel shaders with the graphics
     /// state `g`, or for one compute shader.
     pub(crate) fn new(shaders: &[Arc<Shader>], g: Option<&GraphicsState>) -> Option<HostPipeline> {
+        trace_dlss_pixel_exports(shaders);
         // For the report when the host device is removed: what this thread
         // has in the library from here on.
         super::library::label(format!("{shaders:?}"));
