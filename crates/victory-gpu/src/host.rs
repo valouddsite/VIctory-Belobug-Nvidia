@@ -966,6 +966,12 @@ pub(crate) fn host() -> Option<&'static Host> {
 }
 
 fn create() -> windows::core::Result<Host> {
+    // Streamline must initialize before the first DXGI/D3D12 call. In
+    // particular, create_preferred_device() below may enter DXGI while
+    // selecting the host adapter. This is a safe no-op when the optional
+    // SDK bridge/runtime is unavailable.
+    crate::streamline::prepare();
+
     // SAFETY: plain D3D12 object creation with valid descriptions.
     unsafe {
         // The debug layer only in builds with diagnostics.
