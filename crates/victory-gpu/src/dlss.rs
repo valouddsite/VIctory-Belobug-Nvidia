@@ -1161,6 +1161,16 @@ pub fn plan_dlss_evaluation(
     if color_depth_status != DepthPairStatus::Compatible {
         return Err(DlssEvaluationPlanError::InvalidColorDepthPair(color_depth_status));
     }
+    // The pair must match the exact render extent used by this frame. Matching
+    // color/depth dimensions alone is insufficient: both could belong to a
+    // different viewport or a stale resolution after a resize.
+    if inputs.color_texture.width != frame.render_width
+        || inputs.color_texture.height != frame.render_height
+        || inputs.depth_texture.width != frame.render_width
+        || inputs.depth_texture.height != frame.render_height
+    {
+        return Err(DlssEvaluationPlanError::RenderExtentMismatch);
+    }
     // Streamline DLSS SR consumes resolved 2D inputs. Never pass an MSAA
     // render target directly; the renderer must resolve it into single-sample
     // scene-color/depth/motion-vector textures first.
@@ -1409,6 +1419,19 @@ mod dlss_evaluation_plan_tests {
         assert_eq!(
             plan_dlss_evaluation(inputs),
             Err(Error::InvalidColorDepthPair(super::DepthPairStatus::UnsupportedDepthFormat))
+        );
+    }
+
+    #[test]
+    fn color_and_depth_must_match_the_exact_frame_render_extent() {
+        let mut inputs = valid_inputs();
+        inputs.color_texture.width = 640;
+        inputs.color_texture.height = 360;
+        inputs.depth_texture.width = 640;
+        inputs.depth_texture.height = 360;
+        assert_eq!(
+            plan_dlss_evaluation(inputs),
+            Err(Error::RenderExtentMismatch)
         );
     }
 
