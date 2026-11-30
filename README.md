@@ -68,7 +68,7 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 | Integration item | State | Meaning |
 |---|---|---|
 | D3D12 host device and swap chain | ACTIVE | Existing host presentation path is available; it currently copies/composites guest output |
-| Early Streamline bootstrap | ACTIVE (optional SDK build) | Startup is ordered before D3D12 Agility/DXGI calls |
+| Early Streamline bootstrap | ACTIVE (optional SDK build) | `Host::create` calls `streamline::prepare()` before D3D12 debug/device creation and before adapter selection can enter DXGI |
 | Streamline runtime loading and signature checks | ACTIVE (optional SDK/runtime) | Signed NVIDIA interposer and required runtime are checked before loading |
 | Streamline device binding and adapter support query | ACTIVE (optional SDK/runtime) | Host D3D12 device is bound and DLSS support is queried |
 | DLSS viewport options and optimal render-size query | ACTIVE (diagnostic/configuration only) | Quality/HDR options and plugin-recommended extents are queried/cached; guest render targets are not resized |
