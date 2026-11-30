@@ -28,6 +28,9 @@ The Windows host renderer creates a Direct3D 12 device, a host direct queue, a w
 
 That is a presentation path, not a DLSS integration. At this boundary the renderer does not yet expose a verified temporal input set for the guest scene.
 
+**Verified blocker at the current host boundary:** `Host::present_planes` receives only the completed guest color texture and an optional Series S overlay. It has no parameters for a verified scene depth texture, per-pixel motion vectors, projection/jitter constants or previous-frame GPU history. Those data must be captured/generated at the actual guest rendering/resource-submission stage. They cannot be reconstructed reliably by treating the final color image as if it contained them. Consequently, no `slSetTagForFrame` or `slEvaluateFeature` call is inserted at presentation: doing so with guessed or missing inputs would produce invalid results and could corrupt the rendered output.
+
+
 ## Safe groundwork in this branch
 
 `crates/victory-gpu/src/dlss.rs` adds:
