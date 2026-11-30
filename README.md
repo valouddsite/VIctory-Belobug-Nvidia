@@ -65,6 +65,9 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 
 **Integration state: groundwork and optional Streamline bootstrap exist; DLSS Super Resolution is NOT active.** A request through `VICTORY_DLSS=1` must continue to use the normal renderer until the full scene-input, tagging, evaluation and output path is connected.
 
+**Current integration blocker (verified in `crates/victory-gpu/src/host.rs`):** `Host::present_planes` receives the completed guest color texture plus an optional Series S overlay. It does not receive a verified scene depth buffer, per-pixel motion-vector texture, projection/jitter constants or previous-frame GPU history. These cannot be inferred safely from the final color image. Therefore wiring `slSetTagForFrame` or `slEvaluateFeature` at this presentation boundary would submit invalid/incomplete DLSS inputs and is intentionally not done.
+
+
 | Integration item | State | Meaning |
 |---|---|---|
 | D3D12 host device and swap chain | ACTIVE | Existing host presentation path is available; it currently copies/composites guest output |
