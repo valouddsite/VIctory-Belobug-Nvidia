@@ -65,7 +65,7 @@ That is a presentation path, not a DLSS integration. At this boundary the render
 - a conservative global quiescence gate that additionally discards a candidate if title submissions are still queued or any host GPU submission remains in flight;
 - a generic frame-candidate registry with unit tests for exact identity, serial mismatch, conflicting pairs, sticky invalidation and stale-entry pruning.
 
-Request parsing is covered by a pure, deterministic configuration function. Missing, empty or `0` in `VICTORY_DLSS` disables the request; recognized quality names are case-insensitive; an unknown quality falls back to `quality` and is explicitly warned about instead of being silently accepted. This remains request validation only: it does not initialize Streamline, change render resolution or enable DLSS.
+Request parsing is covered by a pure, deterministic configuration function. Missing, empty or explicit false-like values (`0`, `false`, `no`, or `off`, case-insensitive and whitespace-trimmed) in `VICTORY_DLSS` disable the request; any other non-empty value requests DLSS. Recognized quality names are case-insensitive; an unknown quality falls back to `quality` and is explicitly warned about instead of being silently accepted. Regression tests cover the false-like and affirmative forms. This remains request validation only: it does not initialize Streamline, change render resolution or enable DLSS.
 
 Environment variables:
 
@@ -224,3 +224,15 @@ match the command list that uses them. See the
 
 
 The host caches successful optimal-settings results using the full configuration tuple (output width/height, quality mode, and HDR flag). This avoids calling Streamline's non-thread-safe feature functions on every presented frame when the configuration is unchanged. Access is serialized; failed queries are deliberately not cached, allowing a later retry. Platform-independent unit tests cover exact key matching and cache replacement.
+
+
+## Latest automated verification (2026-11-30)
+
+At branch head `2d5b9b0d`, GitHub Actions completed successfully:
+
+- [CI run 46460799238](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46460799238): Clippy, default workspace tests, diagnostics workspace tests and launcher validation.
+- [Windows test package run 46460799015](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46460799015): workspace tests, optimized Windows x64 build and package assembly.
+
+The enable-flag parser was hardened so `false`, `no` and `off` (in addition to `0` and an empty value) are treated as disabled. Regression tests cover those values and the affirmative forms.
+
+**Verification boundary:** these runs predate the parser change and therefore do not validate this new commit. The new commit must pass CI before this change is considered validated. Standard CI also does not build the optional native bridge against a supplied NVIDIA Streamline SDK and cannot prove DLSS operation on physical hardware.

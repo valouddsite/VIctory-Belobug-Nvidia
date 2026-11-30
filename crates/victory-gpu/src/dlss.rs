@@ -1728,7 +1728,10 @@ pub fn parse_request_config(
     enabled_value: Option<&str>,
     quality_value: Option<&str>,
 ) -> DlssRequestConfig {
-    let enabled = enabled_value.is_some_and(|value| !value.is_empty() && value != "0");
+    let enabled = enabled_value.is_some_and(|value| {
+        let normalized = value.trim().to_ascii_lowercase();
+        !normalized.is_empty() && !matches!(normalized.as_str(), "0" | "false" | "no" | "off")
+    });
     let parsed_quality = quality_value.and_then(Quality::parse);
     DlssRequestConfig {
         enabled,
@@ -1833,6 +1836,23 @@ mod tests {
         assert_eq!(Quality::parse("Performance"), Some(Quality::Performance));
         assert_eq!(Quality::parse("ultra-performance"), Some(Quality::UltraPerformance));
         assert_eq!(Quality::parse("fastest"), None);
+    }
+
+    #[test]
+    fn dlss_enable_flag_accepts_explicit_false_values_without_requesting_dlss() {
+        for value in ["", "0", "false", "FALSE", " no ", "Off"] {
+            let config = parse_request_config(Some(value), Some("balanced"));
+            assert!(!config.enabled, "value {value:?} must disable DLSS");
+            assert!(!config.invalid_quality);
+        }
+
+        for value in ["1", "true", "yes", "on", "enabled"] {
+            let config = parse_request_config(Some(value), Some("balanced"));
+            assert!(config.enabled, "value {value:?} must request DLSS");
+            assert_eq!(config.quality, Quality::Balanced);
+        }
+
+        assert!(!parse_request_config(None, Some("quality")).enabled);
     }
 
     #[test]

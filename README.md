@@ -89,6 +89,15 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 | Windows CI / unit tests | ACTIVE (software validation only) | CI does not prove DLSS runtime operation or RTX 5060 performance |
 | Physical RTX 5060 validation | NOT DONE | No verified hardware image-quality, latency or VRAM measurements are available |
 
+### Latest automated verification (2026-11-30)
+
+The current `a-publier` head `2d5b9b0d` completed both GitHub Actions workflows successfully:
+
+- [CI — run 46460799238](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46460799238): workspace Clippy, default tests, diagnostics tests and launcher validation.
+- [Windows test package — run 46460799015](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46460799015): workspace tests, optimized Windows x64 build and package assembly.
+
+These checks validate the software build only. The optional native Streamline bridge was not built against an externally supplied NVIDIA SDK in these standard workflows, and neither run proves that DLSS evaluates or presents a frame on an RTX 5060. Hardware validation remains outstanding.
+
 The optional Streamline bridge and its configuration queries are useful integration groundwork, not a working upscaler. **Do not mark DLSS active until a frame has completed a real `slEvaluateFeature` call and its output is used for presentation.**
 
 | Component | Current status |
