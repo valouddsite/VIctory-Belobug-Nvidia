@@ -226,13 +226,20 @@ match the command list that uses them. See the
 The host caches successful optimal-settings results using the full configuration tuple (output width/height, quality mode, and HDR flag). This avoids calling Streamline's non-thread-safe feature functions on every presented frame when the configuration is unchanged. Access is serialized; failed queries are deliberately not cached, allowing a later retry. Platform-independent unit tests cover exact key matching and cache replacement.
 
 
-## Latest automated verification (2026-11-30)
+## Pinned Streamline SDK bridge compile validation
 
-At branch head `2d5b9b0d`, GitHub Actions completed successfully:
+The Windows CI includes a dedicated job that checks out the official NVIDIA Streamline SDK v2.14.16 source at commit `625db07d4bca5abc67d781c42af7e7fb0761f1b6` and sets `VICTORY_STREAMLINE_SDK_DIR` before running:
 
-- [CI run 46460799238](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46460799238): Clippy, default workspace tests, diagnostics workspace tests and launcher validation.
-- [Windows test package run 46460799015](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46460799015): workspace tests, optimized Windows x64 build and package assembly.
+```powershell
+cargo test -p victory-gpu --all-features --locked -- --test-threads=1
+```
 
-The enable-flag parser was hardened so `false`, `no` and `off` (in addition to `0` and an empty value) are treated as disabled. Regression tests cover those values and the affirmative forms.
+This compiles the optional native C++ bridge against the real SDK headers and exercises the crate's Rust tests with `victory_streamline_sdk` enabled. The SDK checkout is a build-time CI dependency only; no NVIDIA runtime DLLs or DLSS plugins are included in the test package. The standard SDK-free CI jobs remain useful for validating the fallback path.
 
-**Verification boundary:** these runs predate the parser change and therefore do not validate this new commit. The new commit must pass CI before this change is considered validated. Standard CI also does not build the optional native bridge against a supplied NVIDIA Streamline SDK and cannot prove DLSS operation on physical hardware.
+A successful SDK-bridge job establishes compile-time API/header compatibility only. It does not initialize the NVIDIA runtime, provide valid per-frame scene inputs, call `slEvaluateFeature`, present an upscaled output, or validate the result on an RTX 5060.
+
+The normal CI workflows also completed on the preceding branch head `f1ff622d`:
+- [CI run 46463318389](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46463318389): Clippy, default tests, diagnostics tests and launcher validation.
+- [Windows test package run 46463318216](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46463318216): workspace tests, optimized Windows x64 build and package assembly.
+
+The parser regression tests in that commit cover false-like values (`0`, `false`, `no`, `off`) and affirmative values. The new SDK-bridge CI job must complete successfully before its coverage is considered validated.

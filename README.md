@@ -86,17 +86,14 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 | `slEvaluateFeature(kFeatureDLSS)` | NOT ACTIVE | No DLSS evaluation is issued |
 | DLSS output compositing/presentation | NOT ACTIVE | The original guest copy/composite path remains in use |
 | Safe fallback and truthful active-state reporting | ACTIVE | Requests that cannot run DLSS keep normal presentation; DLSS is not reported active |
-| Windows CI / unit tests | ACTIVE (software validation only) | CI does not prove DLSS runtime operation or RTX 5060 performance |
+| Windows CI / unit tests | ACTIVE (software validation only) | Includes a dedicated compile/test job for the optional native bridge against pinned NVIDIA Streamline SDK 2.14.16 headers; does not prove runtime DLSS operation or RTX 5060 performance |
 | Physical RTX 5060 validation | NOT DONE | No verified hardware image-quality, latency or VRAM measurements are available |
 
-### Latest automated verification (2026-11-30)
+### DLSS native-bridge build validation
 
-The current `a-publier` head `2d5b9b0d` completed both GitHub Actions workflows successfully:
+The Windows CI now includes a dedicated job that checks out the official NVIDIA Streamline SDK v2.14.16 source at the pinned commit `625db07d4bca5abc67d781c42af7e7fb0761f1b6`, sets `VICTORY_STREAMLINE_SDK_DIR`, and builds/runs the `victory-gpu` tests with the optional native C++ bridge enabled. This catches C++/Rust FFI and SDK-header compatibility errors that the normal SDK-free jobs cannot see.
 
-- [CI — run 46460799238](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46460799238): workspace Clippy, default tests, diagnostics tests and launcher validation.
-- [Windows test package — run 46460799015](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46460799015): workspace tests, optimized Windows x64 build and package assembly.
-
-These checks validate the software build only. The optional native Streamline bridge was not built against an externally supplied NVIDIA SDK in these standard workflows, and neither run proves that DLSS evaluates or presents a frame on an RTX 5060. Hardware validation remains outstanding.
+Only the SDK source headers are used for this compile/test job. Streamline runtime DLLs and DLSS plugins are not packaged or deployed by CI. Passing this job proves that the bridge compiles and its Rust tests pass against the pinned SDK; it does **not** prove successful runtime initialization, valid per-frame inputs, a real `slEvaluateFeature` call, DLSS output presentation, or operation on an RTX 5060. Physical hardware validation remains outstanding.
 
 The optional Streamline bridge and its configuration queries are useful integration groundwork, not a working upscaler. **Do not mark DLSS active until a frame has completed a real `slEvaluateFeature` call and its output is used for presentation.**
 
