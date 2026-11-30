@@ -95,9 +95,10 @@ The Windows CI now includes a dedicated job that checks out the official NVIDIA 
 
 Only the SDK source headers are used for this compile/test job. Streamline runtime DLLs and DLSS plugins are not packaged or deployed by CI.
 
-**Latest verification — 2026-11-30, commit `d25772e7`:**
-- [CI run 46468918298](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46468918298): all jobs passed, including Clippy, default and diagnostics workspace tests, launcher validation, and the SDK-enabled native bridge build/test. The SDK-enabled `victory-gpu` test suite reported 548 passed, 34 ignored and 0 failed.
-- [Windows test package run 46468918271](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46468918271): passed, including workspace tests, optimized Windows x64 build and package upload.
+**Latest code verification — 2026-11-30, commit `14e2b1be`:**
+- [CI run 46472191002](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46472191002): all jobs passed — Clippy (including diagnostics), default and diagnostics workspace tests, launcher validation, and the SDK-enabled Streamline 2.14.16 bridge compile/test. The SDK-enabled `victory-gpu` suite reported **549 passed, 34 ignored and 0 failed**.
+- [Windows test package run 46472190921](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46472190921): passed, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and upload. Artifact: `VIctory-RTX5060-Windows-x64` (8,179,437 bytes).
+- Added a regression test proving that a color/depth pair which agrees internally but does not match the current frame's render extent is rejected by the DLSS evaluation preflight.
 
 Passing these workflows proves compile-time compatibility with the pinned SDK and automated software/build validation. It does **not** prove successful runtime initialization, valid per-frame inputs, a real `slEvaluateFeature` call, DLSS output presentation, or operation on an RTX 5060. Physical hardware validation remains outstanding.
 
