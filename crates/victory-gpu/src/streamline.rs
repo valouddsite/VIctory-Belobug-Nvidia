@@ -20,6 +20,39 @@ pub struct DlssOptimalSettings {
     pub max_height: u32,
 }
 
+/// One-entry cache for successful plugin settings. Platform-independent so
+/// its matching and replacement behavior can be unit-tested without the SDK.
+#[derive(Debug, Default)]
+struct OptimalSettingsCache {
+    entry: Option<(crate::dlss::Quality, u32, u32, bool, DlssOptimalSettings)>,
+}
+
+impl OptimalSettingsCache {
+    fn get(
+        &self,
+        quality: crate::dlss::Quality,
+        output_width: u32,
+        output_height: u32,
+        hdr: bool,
+    ) -> Option<DlssOptimalSettings> {
+        self.entry.and_then(|(q, width, height, cached_hdr, settings)| {
+            (q == quality && width == output_width && height == output_height && cached_hdr == hdr)
+                .then_some(settings)
+        })
+    }
+
+    fn insert(
+        &mut self,
+        quality: crate::dlss::Quality,
+        output_width: u32,
+        output_height: u32,
+        hdr: bool,
+        settings: DlssOptimalSettings,
+    ) {
+        self.entry = Some((quality, output_width, output_height, hdr, settings));
+    }
+}
+
 /// Why a plugin-provided optimal-resolution result was rejected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DlssOptimalSettingsError {
@@ -285,17 +318,11 @@ pub fn optimal_settings(quality: crate::dlss::Quality, output_width: u32, output
         // Streamline's feature functions are documented as not thread-safe.
         // Serialize calls and retain successful results for an unchanged
         // output extent/quality/HDR tuple instead of querying on every frame.
-        static CACHE: OnceLock<std::sync::Mutex<Option<(
-            crate::dlss::Quality, u32, u32, bool, DlssOptimalSettings
-        )>>> = OnceLock::new();
-        let mut cache = CACHE.get_or_init(|| std::sync::Mutex::new(None))
+        static CACHE: OnceLock<std::sync::Mutex<OptimalSettingsCache>> = OnceLock::new();
+        let mut cache = CACHE.get_or_init(|| std::sync::Mutex::new(OptimalSettingsCache::default()))
             .lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((cached_quality, cached_width, cached_height, cached_hdr, settings)) = *cache {
-            if cached_quality == quality && cached_width == output_width
-                && cached_height == output_height && cached_hdr == hdr
-            {
-                return Some(settings);
-            }
+        if let Some(settings) = cache.get(quality, output_width, output_height, hdr) {
+            return Some(settings);
         }
         if !INITIALIZED.load(Ordering::Acquire) || !DLSS_SUPPORTED.load(Ordering::Acquire) { return None; }
         let phase = CONTRACT.lock().unwrap_or_else(|e| e.into_inner()).phase();
@@ -323,7 +350,7 @@ pub fn optimal_settings(quality: crate::dlss::Quality, output_width: u32, output
         };
         match settings.validate() {
             Ok(settings) => {
-                *cache = Some((quality, output_width, output_height, hdr, settings));
+                cache.insert(quality, output_width, output_height, hdr, settings);
                 Some(settings)
             }
             Err(error) => {
@@ -359,6 +386,43 @@ pub fn shutdown() {
 #[cfg(test)]
 mod tests {
     use super::{quality_mode_code, GraphicsApi, StartupOrderError, StreamlinePhase, StreamlineStartupContract};
+
+    #[test]
+    fn optimal_settings_cache_requires_exact_dimensions_quality_and_hdr() {
+        use crate::dlss::Quality;
+        let settings = super::DlssOptimalSettings {
+            render_width: 1280, render_height: 720,
+            min_width: 640, min_height: 360,
+            max_width: 1920, max_height: 1080,
+        };
+        let mut cache = super::OptimalSettingsCache::default();
+        assert_eq!(cache.get(Quality::Quality, 1920, 1080, false), None);
+        cache.insert(Quality::Quality, 1920, 1080, false, settings);
+        assert_eq!(cache.get(Quality::Quality, 1920, 1080, false), Some(settings));
+        assert_eq!(cache.get(Quality::Balanced, 1920, 1080, false), None);
+        assert_eq!(cache.get(Quality::Quality, 2560, 1440, false), None);
+        assert_eq!(cache.get(Quality::Quality, 1920, 1080, true), None);
+    }
+
+    #[test]
+    fn optimal_settings_cache_replaces_previous_entry() {
+        use crate::dlss::Quality;
+        let first = super::DlssOptimalSettings {
+            render_width: 1280, render_height: 720,
+            min_width: 640, min_height: 360,
+            max_width: 1920, max_height: 1080,
+        };
+        let second = super::DlssOptimalSettings {
+            render_width: 1707, render_height: 960,
+            min_width: 853, min_height: 480,
+            max_width: 2560, max_height: 1440,
+        };
+        let mut cache = super::OptimalSettingsCache::default();
+        cache.insert(Quality::Quality, 1920, 1080, false, first);
+        cache.insert(Quality::Balanced, 2560, 1440, false, second);
+        assert_eq!(cache.get(Quality::Quality, 1920, 1080, false), None);
+        assert_eq!(cache.get(Quality::Balanced, 2560, 1440, false), Some(second));
+    }
 
     #[test]
     fn quality_presets_map_to_streamline_dlss_modes() {
