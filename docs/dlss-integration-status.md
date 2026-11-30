@@ -10,6 +10,7 @@
 | Runtime signature verification/loading | ACTIVE (optional SDK/runtime) | Pin and package approved signed runtime components |
 | D3D12 device binding / adapter support | ACTIVE (optional SDK/runtime) | Validate on target hardware |
 | Viewport options / optimal-settings query | ACTIVE (diagnostic only) | Apply returned render extent to the renderer |
+| Temporal history reset detection | ACTIVE (CPU-side only) | Tracks render and final-output extents and invalidates history on either resize; connect it to the real frame loop and GPU history textures |
 | Exact presented color/depth capture | PARTIAL | Capture/identity/fence/descriptor checks and per-pair telemetry are active; establish authoritative cross-queue state ownership and record real barriers |
 | Motion vectors | NOT ACTIVE | Identify verified guest vectors or implement correct per-pixel vectors |
 | Projection jitter / GPU history | NOT ACTIVE | Apply jitter to projection and maintain previous-frame transforms/history textures |
