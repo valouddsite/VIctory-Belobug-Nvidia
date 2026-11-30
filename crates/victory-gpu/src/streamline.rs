@@ -292,7 +292,7 @@ pub(crate) fn bind_device(device: &windows::Win32::Graphics::Direct3D12::ID3D12D
     let luid = unsafe { device.GetAdapterLuid() };
     let result = unsafe {
         victory_streamline_check_dlss(
-            (&luid as *const _).cast::<u8>(),
+            std::ptr::from_ref(&luid).cast::<u8>(),
             std::mem::size_of_val(&luid) as u32,
         )
     };
