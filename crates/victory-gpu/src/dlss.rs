@@ -2160,10 +2160,12 @@ impl TemporalHistoryTracker {
     ) -> Result<TemporalHistoryStatus, TemporalHistoryError> {
         self.begin_frame_for_resolution(
             frame_index,
-            render_width,
-            render_height,
-            render_width,
-            render_height,
+            ResolutionPlan {
+                render_width,
+                render_height,
+                output_width: render_width,
+                output_height: render_height,
+            },
             camera_cut,
             explicit_reset,
         )
@@ -2175,13 +2177,14 @@ impl TemporalHistoryTracker {
     pub fn begin_frame_for_resolution(
         &mut self,
         frame_index: u64,
-        render_width: u32,
-        render_height: u32,
-        output_width: u32,
-        output_height: u32,
+        resolution: ResolutionPlan,
         camera_cut: bool,
         explicit_reset: bool,
     ) -> Result<TemporalHistoryStatus, TemporalHistoryError> {
+        let render_width = resolution.render_width;
+        let render_height = resolution.render_height;
+        let output_width = resolution.output_width;
+        let output_height = resolution.output_height;
         if render_width == 0 || render_height == 0 {
             return Err(TemporalHistoryError::ZeroRenderExtent);
         }
@@ -2256,16 +2259,16 @@ mod temporal_history_tests {
     fn output_resolution_change_invalidates_history_even_when_render_extent_is_stable() {
         let mut tracker = TemporalHistoryTracker::default();
         tracker
-            .begin_frame_for_resolution(1, 1280, 720, 1920, 1080, false, false)
+            .begin_frame_for_resolution(1, ResolutionPlan { render_width: 1280, render_height: 720, output_width: 1920, output_height: 1080 }, false, false)
             .unwrap();
         let status = tracker
-            .begin_frame_for_resolution(2, 1280, 720, 2560, 1440, false, false)
+            .begin_frame_for_resolution(2, ResolutionPlan { render_width: 1280, render_height: 720, output_width: 2560, output_height: 1440 }, false, false)
             .unwrap();
         assert_eq!(status.reset_reason, Some(Reset::OutputExtentChanged));
         assert!(!status.previous_frame_valid);
 
         let next = tracker
-            .begin_frame_for_resolution(3, 1280, 720, 2560, 1440, false, false)
+            .begin_frame_for_resolution(3, ResolutionPlan { render_width: 1280, render_height: 720, output_width: 2560, output_height: 1440 }, false, false)
             .unwrap();
         assert!(next.previous_frame_valid);
         assert_eq!(next.reset_reason, None);
@@ -2275,11 +2278,11 @@ mod temporal_history_tests {
     fn zero_output_extent_is_rejected_without_advancing_history() {
         let mut tracker = TemporalHistoryTracker::default();
         assert_eq!(
-            tracker.begin_frame_for_resolution(1, 1280, 720, 0, 1080, false, false),
+            tracker.begin_frame_for_resolution(1, ResolutionPlan { render_width: 1280, render_height: 720, output_width: 0, output_height: 1080 }, false, false),
             Err(super::TemporalHistoryError::ZeroOutputExtent)
         );
         let valid = tracker
-            .begin_frame_for_resolution(1, 1280, 720, 1920, 1080, false, false)
+            .begin_frame_for_resolution(1, ResolutionPlan { render_width: 1280, render_height: 720, output_width: 1920, output_height: 1080 }, false, false)
             .unwrap();
         assert_eq!(valid.reset_reason, Some(Reset::InitialFrame));
     }
