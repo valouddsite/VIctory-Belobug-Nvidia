@@ -65,7 +65,7 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 
 **Integration state: groundwork and optional Streamline bootstrap exist; DLSS Super Resolution is NOT active.** A request through `VICTORY_DLSS=1` must continue to use the normal renderer until the full scene-input, tagging, evaluation and output path is connected.
 
-**Current integration blocker (verified in `crates/victory-gpu/src/host.rs`):** `Host::present_planes` receives the completed guest color texture plus an optional Series S overlay. It does not receive a verified scene depth buffer, per-pixel motion-vector texture, projection/jitter constants or previous-frame GPU history. These cannot be inferred safely from the final color image. Therefore wiring `slSetTagForFrame` or `slEvaluateFeature` at this presentation boundary would submit invalid/incomplete DLSS inputs and is intentionally not done.
+**Current integration blocker:** the queue now validates and reports an exact, completed color/depth pair for the presented guest resource, but `Host::present_planes` still receives only the color texture and optional Series S overlay. The depth candidate is discovery telemetry only; it is not transitioned, tagged or supplied to Streamline. Per-pixel motion vectors, projection/jitter constants and previous-frame GPU history are still unavailable. Wiring `slSetTagForFrame` or `slEvaluateFeature` with guessed or incomplete inputs would be unsafe and remains disabled.
 
 
 | Integration item | State | Meaning |
@@ -76,7 +76,7 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 | Streamline device binding and adapter support query | ACTIVE (optional SDK/runtime) | Host D3D12 device is bound and DLSS support is queried |
 | DLSS viewport options and optimal render-size query | ACTIVE (diagnostic/configuration only) | Quality/HDR options and plugin-recommended extents are queried/cached; guest render targets are not resized |
 | DLSS request and quality parsing | ACTIVE | Configuration is validated; this does not enable upscaling |
-| Color/depth candidate association and submission checks | PARTIAL | Conservative CPU-side identity/fence checks exist; authoritative cross-queue state ownership and actual barriers remain missing |
+| Exact presented color/depth capture | PARTIAL | Exact resource/frame/list/submission/fence matching and descriptor revalidation are active; unique-pair telemetry now reports descriptors and tracked states, but authoritative cross-queue state ownership and barriers remain missing |
 | Real scene color/depth/motion-vector inputs | NOT ACTIVE | No verified complete per-frame input set is delivered to Streamline |
 | Motion-vector semantics and generation | NOT ACTIVE | MRT traces/export masks are diagnostic only; vector units, direction and pixel data are not established |
 | Projection jitter and previous-frame GPU history | NOT ACTIVE | CPU-side Halton/history planning exists, but projection and GPU history are not wired |
