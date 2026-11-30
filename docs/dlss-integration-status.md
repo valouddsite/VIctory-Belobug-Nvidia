@@ -6,7 +6,7 @@
 
 | Work item | State | Remaining requirement |
 |---|---|---|
-| Early Streamline initialization | ACTIVE (optional SDK build) | Keep startup before any DXGI/D3D12 use |
+| Early Streamline initialization | ACTIVE (optional SDK build) | `Host::create` now calls `streamline::prepare()` before D3D12 debug/device creation and before adapter selection can enter DXGI |
 | Runtime signature verification/loading | ACTIVE (optional SDK/runtime) | Pin and package approved signed runtime components |
 | D3D12 device binding / adapter support | ACTIVE (optional SDK/runtime) | Validate on target hardware |
 | Viewport options / optimal-settings query | ACTIVE (diagnostic only) | Apply returned render extent to the renderer |
