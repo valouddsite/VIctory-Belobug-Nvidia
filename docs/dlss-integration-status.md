@@ -10,7 +10,7 @@
 | Runtime signature verification/loading | ACTIVE (optional SDK/runtime) | Pin and package approved signed runtime components |
 | D3D12 device binding / adapter support | ACTIVE (optional SDK/runtime) | Validate on target hardware |
 | Viewport options / optimal-settings query | ACTIVE (diagnostic only) | Apply returned render extent to the renderer |
-| Color/depth candidate association | PARTIAL | Establish authoritative resource-state ownership across queues and record real barriers |
+| Exact presented color/depth capture | PARTIAL | Capture/identity/fence/descriptor checks and per-pair telemetry are active; establish authoritative cross-queue state ownership and record real barriers |
 | Motion vectors | NOT ACTIVE | Identify verified guest vectors or implement correct per-pixel vectors |
 | Projection jitter / GPU history | NOT ACTIVE | Apply jitter to projection and maintain previous-frame transforms/history textures |
 | Render-graph insertion | NOT ACTIVE | Run SR after scene rendering and before UI/output composition |
@@ -58,6 +58,7 @@ That is a presentation path, not a DLSS integration. At this boundary the render
 - a pure color/depth compatibility validator for 2D extent, sample count and typed DSV format;
 - frame-scoped retention of compatible color/depth candidates, keyed by the exact guest color-resource identity and the upcoming present frame;
 - consumption only when that exact color resource is presented with the matching host-present serial; ambiguous color targets paired with different depth resources are rejected, and retained host resources live through the presentation call;
+- one-time-per-unique-pair presentation telemetry now records the exact color/depth host texture serials, extents, formats, resource flags, DSV format/dimension and tracked D3D12 states after the submission and global-quiescence gates; it remains observation-only and performs no barriers, tagging or evaluation;
 - exact recording-list association: `draw::set_targets` records the host-list identity, `Host::submit` binds candidates on the submitted list to its monotonically increasing submission token, and presentation accepts the candidate only after `FINISHED` has reached that token (the host updates `FINISHED` after the queue fence wait); candidates on lists never submitted are rejected;
 - a CPU-only shader-read transition planner that rejects null identities, mismatched recording lists, unsubmitted/incomplete submission tokens, unknown source states and non-shader-readable targets; it returns a barrier proposal only and never emits a D3D12 command;
 - diagnostic sampling of the existing `HostTexture.state` values after candidate completion, with conservative distinction between shader-resource-readable states, other read-only states, render-target, depth-write, UAV and copy states; mixed write/read and unknown bits are rejected by the classifier. The shader-readability flags are diagnostics only and do not issue barriers or authorize evaluation;
@@ -189,7 +190,7 @@ This protects the next resolution-management stage from invalid native-plugin va
 
 ## Presented color/depth identity gate
 
-The frame-local depth candidate now carries the DSV format and view dimension that were used when the title bound the color/depth pair. At the presentation boundary, the candidate is consumed only after its recording submission has completed, its host color resource identity matches the exact ID3D12Resource selected for presentation, and its color/depth descriptors pass a second compatibility check. Mismatches are rejected and logged; the normal copy/composite presentation path is unchanged.
+The frame-local depth candidate now carries the DSV format and view dimension that were used when the title bound the color/depth pair. At the presentation boundary, the candidate is consumed only after its recording submission has completed, its host color resource identity matches the exact ID3D12Resource selected for presentation, and its color/depth descriptors pass a second compatibility check. Mismatches are rejected and logged; the normal copy/composite presentation path is unchanged. The queue now emits bounded, one-time-per-unique-pair telemetry for the accepted candidate (resource serials, extents, formats, flags, DSV view metadata and tracked resource states) and retains the candidate through the host presentation call. This makes the selected depth input observable without claiming it is ready for Streamline: tracked states remain diagnostic only and no transition barriers, resource tags or DLSS evaluation are issued.
 
 This closes an association gap between a previously bound render-target pair and the actual image sent to the host window. It does not provide motion vectors or temporal history, does not create a DLSS output target, and does not call slSetTagForFrame or slEvaluateFeature.
 
