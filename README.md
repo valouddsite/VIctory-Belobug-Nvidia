@@ -93,7 +93,13 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 
 The Windows CI now includes a dedicated job that checks out the official NVIDIA Streamline SDK v2.14.16 source at the pinned commit `625db07d4bca5abc67d781c42af7e7fb0761f1b6`, sets `VICTORY_STREAMLINE_SDK_DIR`, and builds/runs the `victory-gpu` tests with the optional native C++ bridge enabled. This catches C++/Rust FFI and SDK-header compatibility errors that the normal SDK-free jobs cannot see.
 
-Only the SDK source headers are used for this compile/test job. Streamline runtime DLLs and DLSS plugins are not packaged or deployed by CI. Passing this job proves that the bridge compiles and its Rust tests pass against the pinned SDK; it does **not** prove successful runtime initialization, valid per-frame inputs, a real `slEvaluateFeature` call, DLSS output presentation, or operation on an RTX 5060. Physical hardware validation remains outstanding.
+Only the SDK source headers are used for this compile/test job. Streamline runtime DLLs and DLSS plugins are not packaged or deployed by CI.
+
+**Latest verification — 2026-11-30, commit `d25772e7`:**
+- [CI run 46468918298](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46468918298): all jobs passed, including Clippy, default and diagnostics workspace tests, launcher validation, and the SDK-enabled native bridge build/test. The SDK-enabled `victory-gpu` test suite reported 548 passed, 34 ignored and 0 failed.
+- [Windows test package run 46468918271](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46468918271): passed, including workspace tests, optimized Windows x64 build and package upload.
+
+Passing these workflows proves compile-time compatibility with the pinned SDK and automated software/build validation. It does **not** prove successful runtime initialization, valid per-frame inputs, a real `slEvaluateFeature` call, DLSS output presentation, or operation on an RTX 5060. Physical hardware validation remains outstanding.
 
 The optional Streamline bridge and its configuration queries are useful integration groundwork, not a working upscaler. **Do not mark DLSS active until a frame has completed a real `slEvaluateFeature` call and its output is used for presentation.**
 

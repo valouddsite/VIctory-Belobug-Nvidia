@@ -236,10 +236,11 @@ cargo test -p victory-gpu --all-features --locked -- --test-threads=1
 
 This compiles the optional native C++ bridge against the real SDK headers and exercises the crate's Rust tests with `victory_streamline_sdk` enabled. The SDK checkout is a build-time CI dependency only; no NVIDIA runtime DLLs or DLSS plugins are included in the test package. The standard SDK-free CI jobs remain useful for validating the fallback path.
 
-A successful SDK-bridge job establishes compile-time API/header compatibility only. It does not initialize the NVIDIA runtime, provide valid per-frame scene inputs, call `slEvaluateFeature`, present an upscaled output, or validate the result on an RTX 5060.
+**Verified on 2026-11-30 at branch head `d25772e7`:**
 
-The normal CI workflows also completed on the preceding branch head `f1ff622d`:
-- [CI run 46463318389](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46463318389): Clippy, default tests, diagnostics tests and launcher validation.
-- [Windows test package run 46463318216](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46463318216): workspace tests, optimized Windows x64 build and package assembly.
+- [CI run 46468918298](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46468918298) completed successfully. Clippy, default workspace tests, diagnostics workspace tests, launcher validation and the SDK-enabled bridge test all passed. The SDK-enabled `victory-gpu` suite reported 548 passed, 34 ignored and 0 failed.
+- [Windows test package run 46468918271](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46468918271) completed successfully, including workspace tests, optimized Windows x64 build and package upload.
 
-The parser regression tests in that commit cover false-like values (`0`, `false`, `no`, `off`) and affirmative values. The new SDK-bridge CI job must complete successfully before its coverage is considered validated.
+The first SDK-enabled run exposed a Windows-only Rust pointer type-inference error when passing the selected adapter LUID to the native bridge. It was corrected by using `std::ptr::from_ref(&luid).cast::<u8>()`; the subsequent SDK-enabled build and tests passed.
+
+This establishes compile-time API/header compatibility with the pinned SDK and automated software/build validation. It does not initialize the NVIDIA runtime, provide valid per-frame scene inputs, call `slEvaluateFeature`, present an upscaled output, or validate the result on an RTX 5060.
