@@ -185,4 +185,4 @@ match the command list that uses them. See the
 [official Streamline programming guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuide.md#29-tagging-resources).
 
 
-The host caches successful optimal-settings results using the full configuration tuple (output width/height, quality mode, and HDR flag). This avoids calling Streamline's non-thread-safe feature functions on every presented frame when the configuration is unchanged. Access is serialized; failed queries are deliberately not cached, allowing a later retry.
+The host caches successful optimal-settings results using the full configuration tuple (output width/height, quality mode, and HDR flag). This avoids calling Streamline's non-thread-safe feature functions on every presented frame when the configuration is unchanged. Access is serialized; failed queries are deliberately not cached, allowing a later retry. Platform-independent unit tests cover exact key matching and cache replacement.
