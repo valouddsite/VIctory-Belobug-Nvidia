@@ -94,6 +94,10 @@ The current renderer groundwork also includes a CPU-side temporal frame planner:
 
 DLSS request parsing is now deterministic and unit-tested: disabled values are handled explicitly, all four quality presets and aliases are accepted case-insensitively, and invalid preset names are surfaced in logs with a safe Quality fallback. This improves configuration diagnostics only; Streamline and the renderer evaluation path remain unintegrated.
 
+### DLSS render-target discovery (diagnostic only)
+
+When investigating whether a title binds a separate motion-vector render target, launch it with `VICTORY_DLSS_MRT_TRACE=1`. The host logs each distinct bound RTV signature (slot, view/resource format, dimensions, sample count, array size and resource flags) once per process, with a hard cap of 128 signatures. This is observation only: a format or MRT slot does **not** establish motion-vector semantics, vector direction/units, or temporal validity. Do not tag any candidate for Streamline until the guest shader/render-pass meaning has been verified.
+
 ## ✦ CPU & pipeline optimisations
 
 Recent work targets CPU overhead around the host pipeline library and diagnostics:
