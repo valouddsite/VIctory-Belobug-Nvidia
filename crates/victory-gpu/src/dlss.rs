@@ -1,9 +1,11 @@
 //! DLSS integration preflight and safe fallback.
 //!
 //! The current presentation path copies/composites the guest image into the
-//! host swap chain. It does not yet expose a complete, verified DLSS input
-//! set (especially per-frame motion vectors and jitter), and Streamline is
-//! not linked. This module deliberately never reports DLSS as active.
+//! host swap chain. An optional Streamline bridge can be initialized when an
+//! official SDK is supplied at build time, but the renderer does not yet expose
+//! a complete, verified DLSS input set (especially per-frame motion vectors
+//! and jitter) or evaluate/present a DLSS result. This module deliberately
+//! never reports DLSS as active.
 //!
 //! Keep the input contract and output-resolution planning here so a later
 //! Streamline backend can be added without silently enabling an incomplete
