@@ -1127,7 +1127,7 @@ impl State {
         self.targets.clear();
         let mut views = Vec::with_capacity(handles.len());
         let mut keys = Vec::with_capacity(handles.len());
-        for &h in handles {
+        for (slot, &h) in handles.iter().enumerate() {
             let Some(record) = crate::descriptor::rtv_record(h) else {
                 once!(
                     handle = format_args!("{h:#x}"),
@@ -1151,6 +1151,59 @@ impl State {
                 }
                 continue;
             };
+            // Optional discovery trace: report the actual bound MRT layout
+            // without guessing which render target (if any) contains motion vectors.
+            // Signatures are emitted once per process to keep logs bounded.
+            static DLSS_MRT_TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            if *DLSS_MRT_TRACE.get_or_init(|| {
+                matches!(
+                    std::env::var("VICTORY_DLSS_MRT_TRACE").as_deref(),
+                    Ok("1" | "true" | "yes" | "on")
+                )
+            }) {
+                let resource_desc = unsafe { texture.GetDesc() };
+                let view_desc = record.desc();
+                let signature = [
+                    slot.min(u32::MAX as usize) as u32,
+                    view_desc.map_or(0, |view| view.Format.0 as u32),
+                    view_desc.map_or(0, |view| view.ViewDimension.0 as u32),
+                    resource_desc.Format.0 as u32,
+                    resource_desc.Dimension.0 as u32,
+                    resource_desc.Width.min(u64::from(u32::MAX)) as u32,
+                    resource_desc.Height,
+                    resource_desc.SampleDesc.Count,
+                    u32::from(resource_desc.DepthOrArraySize),
+                    resource_desc.Flags.0 as u32,
+                ];
+                static SEEN: std::sync::OnceLock<std::sync::Mutex<Vec<[u32; 10]>>> =
+                    std::sync::OnceLock::new();
+                let mut seen = SEEN
+                    .get_or_init(|| std::sync::Mutex::new(Vec::new()))
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                let first_seen = !seen.contains(&signature) && seen.len() < 128;
+                if first_seen {
+                    seen.push(signature);
+                }
+                drop(seen);
+                if first_seen {
+                    tracing::info!(
+                        target: "victory_gpu::dlss_mrt",
+                        frame = crate::queue::upcoming_frame(),
+                        rtv_slot = signature[0],
+                        view_format = signature[1],
+                        view_dimension = signature[2],
+                        resource_format = signature[3],
+                        resource_dimension = signature[4],
+                        width = signature[5],
+                        height = signature[6],
+                        samples = signature[7],
+                        array_size = signature[8],
+                        flags = format_args!("{:#x}", signature[9]),
+                        "DLSS MRT discovery: observed bound render-target signature (motion-vector semantics are not inferred)"
+                    );
+                }
+            }
             self.targets.push(record.resource as usize);
             #[cfg(feature = "diagnostics")]
             crate::capture::note_target(record.resource);
