@@ -95,10 +95,10 @@ The Windows CI now includes a dedicated job that checks out the official NVIDIA 
 
 Only the SDK source headers are used for this compile/test job. Streamline runtime DLLs and DLSS plugins are not packaged or deployed by CI.
 
-**Latest code verification — 2026-11-30, commit `14e2b1be`:**
-- [CI run 46472191002](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46472191002): all jobs passed — Clippy (including diagnostics), default and diagnostics workspace tests, launcher validation, and the SDK-enabled Streamline 2.14.16 bridge compile/test. The SDK-enabled `victory-gpu` suite reported **549 passed, 34 ignored and 0 failed**.
-- [Windows test package run 46472190921](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46472190921): passed, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and upload. Artifact: `VIctory-RTX5060-Windows-x64` (8,179,437 bytes).
-- Added a regression test proving that a color/depth pair which agrees internally but does not match the current frame's render extent is rejected by the DLSS evaluation preflight.
+**Latest code verification — 2026-11-30, commit `3c350a38`:**
+- [CI run 46492101614](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46492101614): all jobs passed — Clippy (including diagnostics), default and diagnostics workspace tests, launcher validation, and the SDK-enabled Streamline 2.14.16 bridge compile/test. The SDK-enabled `victory-gpu` suite reported **551 passed, 34 ignored and 0 failed**.
+- [Windows test package run 46492101631](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46492101631): passed, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and upload. Artifact: `VIctory-RTX5060-Windows-x64` (8,179,473 bytes).
+- Added regression coverage proving that changing the final output extent invalidates temporal history even when the internal render extent is unchanged, and that zero output dimensions are rejected without advancing history.
 
 Passing these workflows proves compile-time compatibility with the pinned SDK and automated software/build validation. It does **not** prove successful runtime initialization, valid per-frame inputs, a real `slEvaluateFeature` call, DLSS output presentation, or operation on an RTX 5060. Physical hardware validation remains outstanding.
 
@@ -115,7 +115,7 @@ The optional Streamline bridge and its configuration queries are useful integrat
 | DLSS Super Resolution | Not active; no DLSS output is claimed |
 | Depth resources | Guest draw state records render-target and DSV bindings; binding-time compatibility checks and exact color/depth candidate matching by guest resource identity and present frame are implemented; DLSS evaluation is not yet wired |
 | Motion vectors and jitter | CPU-side metadata contract validates extent, finite scale/jitter, explicit units/direction and previous-frame validity; renderer data is not wired |
-| Temporal history lifecycle | A CPU-side frame plan now pairs frame index, render extent, history reset/validity and deterministic Halton(2,3) jitter; projection application, motion vectors and GPU history remain unwired |
+| Temporal history lifecycle | CPU-side tracking now invalidates history on render-extent **or final-output-extent** changes, camera cuts, explicit resets and frame discontinuities; frame index/jitter planning remains CPU-only, while projection application, motion vectors and GPU history remain unwired |
 | DLSS evaluation preflight | CPU-side gate checks frame/jitter/history, compatible color/depth, matching 2D motion vectors, single-sample non-array inputs and resources that permit shader-resource views, distinct resources and completed-submission transition proposals; it does not issue barriers or call Streamline |
 | DLSS output allocation policy | Windows host now samples the live DXGI local-memory budget (`Budget - CurrentUsage`) before allocating, reuses an identical target, and refuses new allocation if the budget is unavailable or below the 25%-headroom estimate; driver residency and allocation can still fail |
 | DLSS output lifetime | CPU-side fence contract prevents reusing a matching output target before its last host-queue submission completes and records the submission after which a replaced target may be retired; the host still needs to wire the wait/retirement into real resource ownership |
@@ -131,7 +131,7 @@ A preflight module now defines the required input contract, quality names and ou
 
 See [docs/dlss-integration-status.md](docs/dlss-integration-status.md) for the remaining Streamline and renderer work, including the limits of the current present-serial association. Do not treat this groundwork as a working DLSS implementation or as an RTX 5060 hardware test.
 
-The current renderer groundwork also includes a CPU-side temporal frame planner: it tracks frame continuity and history resets, generates deterministic Halton(2,3) sub-pixel jitter samples, and validates the temporal metadata contract. This still does not create GPU history textures, generate motion vectors, apply projection jitter to the guest camera, or activate Streamline/DLSS.
+The current renderer groundwork also includes a CPU-side temporal frame planner: it tracks frame continuity and history resets against both the internal render extent and final output extent, generates deterministic Halton(2,3) sub-pixel jitter samples, and validates the temporal metadata contract. A final-output resize now invalidates history even when the internal render size stays the same. This still does not create GPU history textures, generate motion vectors, apply projection jitter to the guest camera, or activate Streamline/DLSS.
 
 DLSS request parsing is now deterministic and unit-tested: disabled values are handled explicitly, all four quality presets and aliases are accepted case-insensitively, and invalid preset names are surfaced in logs with a safe Quality fallback. This improves configuration diagnostics only; Streamline and the renderer evaluation path remain unintegrated.
 

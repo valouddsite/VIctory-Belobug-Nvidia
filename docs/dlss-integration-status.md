@@ -38,7 +38,7 @@ That is a presentation path, not a DLSS integration. At this boundary the render
 - named DLSS quality presets and planning-only render-resolution scales;
 - a `FrameInputs` contract requiring scene color, depth, motion vectors and sub-pixel jitter (exposure is optional for SDR);
 - a CPU-only temporal metadata validator requiring motion-vector extent to match render extent, finite nonzero vector scales, finite pixel-space jitter, explicit vector units/direction and valid previous-frame history; it does not generate vectors, alter the projection matrix or provide history textures;
-- a CPU-only temporal history lifecycle tracker that invalidates continuity on first frame, render-extent changes, camera cuts, explicit resets and non-consecutive frame indices; it does not allocate, clear or validate GPU history textures;
+- a CPU-only temporal history lifecycle tracker that invalidates continuity on first frame, render-extent changes, final-output-extent changes, camera cuts, explicit resets and non-consecutive frame indices; the new `begin_frame_for_resolution` entry point accepts the same `ResolutionPlan` used by DLSS planning and rejects zero output dimensions without advancing state; it does not allocate, clear or validate GPU history textures;
 - a deterministic Halton(2,3) sub-pixel jitter sequence generator returning centered render-pixel offsets; projection-matrix application and matching Streamline constants remain unwired;
 - a `TemporalFramePlan` that advances history tracking and returns the same frame's render extent, Halton jitter, history-validity flag and reset reason as one CPU-side value; it does not apply projection jitter or create GPU history;
 - a strict resolved-input gate that rejects multisampled color, depth or motion-vector textures until the renderer supplies single-sample inputs; this prevents passing an MSAA render target directly into the future DLSS SR evaluation path;
@@ -238,8 +238,8 @@ This compiles the optional native C++ bridge against the real SDK headers and ex
 
 **Verified on 2026-11-30 at branch head `d25772e7`:**
 
-- [CI run 46472191002](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46472191002) completed successfully. Clippy (including the diagnostics build), default workspace tests, diagnostics workspace tests, launcher validation and the SDK-enabled Streamline 2.14.16 bridge compile/test all passed. The SDK-enabled `victory-gpu` suite reported 549 passed, 34 ignored and 0 failed.
-- [Windows test package run 46472190921](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46472190921) completed successfully, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and upload.
+- [CI run 46492101614](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46492101614) completed successfully. Clippy (including the diagnostics build), default workspace tests, diagnostics workspace tests, launcher validation and the SDK-enabled Streamline 2.14.16 bridge compile/test all passed. The SDK-enabled `victory-gpu` suite reported **551 passed, 34 ignored and 0 failed**.
+- [Windows test package run 46492101631](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46492101631) completed successfully, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and upload.
 - [Windows test package run 46468918271](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46468918271) completed successfully, including workspace tests, optimized Windows x64 build and package upload.
 
 The first SDK-enabled run exposed a Windows-only Rust pointer type-inference error when passing the selected adapter LUID to the native bridge. It was corrected by using `std::ptr::from_ref(&luid).cast::<u8>()`; the subsequent SDK-enabled build and tests passed.
