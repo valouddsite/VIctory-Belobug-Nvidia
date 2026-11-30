@@ -259,3 +259,6 @@ The frame-local color/depth candidate now retains the exact depth-view format an
 When the optional official Streamline SDK/runtime is enabled and `VICTORY_DLSS=1` is requested, the host now configures the DLSS viewport through the documented `slDLSSSetOptions` entry point before querying the plugin's recommended render extent. The selected quality mode and output dimensions are passed explicitly. SDR is the default color-buffer interpretation; set `VICTORY_DLSS_HDR=1` only when the game's input color buffer is genuinely HDR. Because no verified exposure texture is currently supplied, Streamline's automatic-exposure option is enabled.
 
 This configures plugin options only. It does not tag color/depth/motion-vector/output resources, provide camera constants, call `slEvaluateFeature`, or replace the normal presentation path.
+
+
+The successful Streamline optimal-settings result is cached by output width, output height, quality mode, and SDR/HDR selection. Calls into Streamline are serialized because its feature functions are documented as not thread-safe. A new query is made only when one of those settings changes; failed or invalid queries are not cached, so they can be retried. The cache's exact-match and replacement behavior is covered by platform-independent unit tests.
