@@ -1,5 +1,27 @@
 # DLSS integration status
 
+## Current implementation status
+
+**DLSS Super Resolution is not active.** The current code provides an optional Streamline bootstrap/device-binding path and several CPU-side planning/validation contracts, but it does not yet submit a DLSS evaluation or present a DLSS result.
+
+| Work item | State | Remaining requirement |
+|---|---|---|
+| Early Streamline initialization | ACTIVE (optional SDK build) | Keep startup before any DXGI/D3D12 use |
+| Runtime signature verification/loading | ACTIVE (optional SDK/runtime) | Pin and package approved signed runtime components |
+| D3D12 device binding / adapter support | ACTIVE (optional SDK/runtime) | Validate on target hardware |
+| Viewport options / optimal-settings query | ACTIVE (diagnostic only) | Apply returned render extent to the renderer |
+| Color/depth candidate association | PARTIAL | Establish authoritative resource-state ownership across queues and record real barriers |
+| Motion vectors | NOT ACTIVE | Identify verified guest vectors or implement correct per-pixel vectors |
+| Projection jitter / GPU history | NOT ACTIVE | Apply jitter to projection and maintain previous-frame transforms/history textures |
+| Render-graph insertion | NOT ACTIVE | Run SR after scene rendering and before UI/output composition |
+| Internal/output resolution separation | NOT ACTIVE | Resize scene color, depth and motion vectors consistently |
+| Output texture allocator | PARTIAL | Connect allocation, descriptors, transitions and lifetime to the render graph |
+| Frame tokens and resource tagging | NOT ACTIVE | Supply matching tokens/constants and tag actual resources |
+| DLSS evaluation | NOT ACTIVE | Call `slEvaluateFeature` on the correct command list and restore command-list state |
+| Output presentation | NOT ACTIVE | Composite/present the evaluated DLSS output |
+| Safe fallback | ACTIVE | Preserve normal presentation on every unsupported/error path |
+| CI / hardware validation | PARTIAL | CI covers software/build checks; physical RTX 5060 validation remains outstanding |
+
 ## What exists today
 
 The Windows host renderer creates a Direct3D 12 device, a host direct queue, a window and a DXGI swap chain. Its current `Host::present_planes` path takes the completed guest output texture (and optionally a second Series S plane), copies or composites it into the swap-chain back buffer, and calls `Present`.
