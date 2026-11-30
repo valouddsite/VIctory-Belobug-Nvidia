@@ -63,6 +63,31 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 
 ## ◈ DLSS status
 
+**Integration state: groundwork and optional Streamline bootstrap exist; DLSS Super Resolution is NOT active.** A request through `VICTORY_DLSS=1` must continue to use the normal renderer until the full scene-input, tagging, evaluation and output path is connected.
+
+| Integration item | State | Meaning |
+|---|---|---|
+| D3D12 host device and swap chain | ACTIVE | Existing host presentation path is available; it currently copies/composites guest output |
+| Early Streamline bootstrap | ACTIVE (optional SDK build) | Startup is ordered before D3D12 Agility/DXGI calls |
+| Streamline runtime loading and signature checks | ACTIVE (optional SDK/runtime) | Signed NVIDIA interposer and required runtime are checked before loading |
+| Streamline device binding and adapter support query | ACTIVE (optional SDK/runtime) | Host D3D12 device is bound and DLSS support is queried |
+| DLSS viewport options and optimal render-size query | ACTIVE (diagnostic/configuration only) | Quality/HDR options and plugin-recommended extents are queried/cached; guest render targets are not resized |
+| DLSS request and quality parsing | ACTIVE | Configuration is validated; this does not enable upscaling |
+| Color/depth candidate association and submission checks | PARTIAL | Conservative CPU-side identity/fence checks exist; authoritative cross-queue state ownership and actual barriers remain missing |
+| Real scene color/depth/motion-vector inputs | NOT ACTIVE | No verified complete per-frame input set is delivered to Streamline |
+| Motion-vector semantics and generation | NOT ACTIVE | MRT traces/export masks are diagnostic only; vector units, direction and pixel data are not established |
+| Projection jitter and previous-frame GPU history | NOT ACTIVE | CPU-side Halton/history planning exists, but projection and GPU history are not wired |
+| Internal render-resolution control | NOT ACTIVE | Optimal extents are logged only; guest rendering still uses its existing dimensions |
+| Dedicated DLSS output allocation | PARTIAL | A guarded D3D12 UAV texture allocator exists but is not connected to the render path |
+| Streamline frame tokens and per-frame resource tagging | NOT ACTIVE | No active `slSetTagForFrame` input set is supplied |
+| `slEvaluateFeature(kFeatureDLSS)` | NOT ACTIVE | No DLSS evaluation is issued |
+| DLSS output compositing/presentation | NOT ACTIVE | The original guest copy/composite path remains in use |
+| Safe fallback and truthful active-state reporting | ACTIVE | Requests that cannot run DLSS keep normal presentation; DLSS is not reported active |
+| Windows CI / unit tests | ACTIVE (software validation only) | CI does not prove DLSS runtime operation or RTX 5060 performance |
+| Physical RTX 5060 validation | NOT DONE | No verified hardware image-quality, latency or VRAM measurements are available |
+
+The optional Streamline bridge and its configuration queries are useful integration groundwork, not a working upscaler. **Do not mark DLSS active until a frame has completed a real `slEvaluateFeature` call and its output is used for presentation.**
+
 | Component | Current status |
 |---|---|
 | Host Direct3D 12 swap chain | Implemented in the host presenter |
