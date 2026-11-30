@@ -196,6 +196,22 @@ impl NativeProgram {
         }
         code
     }
+
+    /// Bit mask of the native pixel shader's declared MRT export slots.
+    ///
+    /// This is shader metadata, not proof that a target contains motion
+    /// vectors or that every pixel invocation writes it.
+    pub fn pixel_shader_export_mask(&self) -> Option<u8> {
+        if self.stage != HwStage::Ps {
+            return None;
+        }
+        let StageIo::Ps { patches, .. } = &self.io else {
+            return None;
+        };
+        Some(patches.iter().fold(0u8, |mask, patch| {
+            mask | 1u8.checked_shl(u32::from(patch.mrt)).unwrap_or(0)
+        }))
+    }
 }
 
 /// What a semantic is, as the stage data names it.
@@ -874,6 +890,62 @@ mod tests {
     const VS_CODE: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
     const PS_CODE: [u8; 4] = [9, 10, 11, 12];
     const VGPRS: u32 = 28;
+
+    #[test]
+    fn pixel_shader_export_mask_reports_declared_mrt_slots() {
+        let program = NativeProgram {
+            stage: HwStage::Ps,
+            wave64: false,
+            vgprs: 0,
+            layout: Vec::new(),
+            used: Vec::new(),
+            io: StageIo::Ps {
+                inputs: Vec::new(),
+                input_addr: 0,
+                db_shader_control: 0,
+                patches: vec![
+                    ExportPatch { mrt: 0, offset: 1, code: vec![0] },
+                    ExportPatch { mrt: 3, offset: 2, code: vec![0] },
+                    ExportPatch { mrt: 7, offset: 3, code: vec![0] },
+                ],
+            },
+            code: vec![0; 16],
+        };
+        assert_eq!(program.pixel_shader_export_mask(), Some(0x89));
+    }
+
+    #[test]
+    fn pixel_shader_without_exports_reports_an_empty_mask() {
+        let program = NativeProgram {
+            stage: HwStage::Ps,
+            wave64: false,
+            vgprs: 0,
+            layout: Vec::new(),
+            used: Vec::new(),
+            io: StageIo::Ps {
+                inputs: Vec::new(),
+                input_addr: 0,
+                db_shader_control: 0,
+                patches: Vec::new(),
+            },
+            code: Vec::new(),
+        };
+        assert_eq!(program.pixel_shader_export_mask(), Some(0));
+    }
+
+    #[test]
+    fn non_pixel_program_has_no_pixel_export_mask() {
+        let program = NativeProgram {
+            stage: HwStage::Vs,
+            wave64: false,
+            vgprs: 0,
+            layout: Vec::new(),
+            used: Vec::new(),
+            io: StageIo::None,
+            code: Vec::new(),
+        };
+        assert_eq!(program.pixel_shader_export_mask(), None);
+    }
 
     fn slot(stage: HwStage) -> usize {
         SLOTS.iter().find(|s| s.0 == stage).unwrap().1
