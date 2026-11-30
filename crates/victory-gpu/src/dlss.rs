@@ -2234,7 +2234,7 @@ impl TemporalHistoryTracker {
 #[cfg(test)]
 mod temporal_history_tests {
     use super::{
-        TemporalHistoryError, TemporalHistoryResetReason as Reset,
+        ResolutionPlan, TemporalHistoryError, TemporalHistoryResetReason as Reset,
         TemporalHistoryTracker,
     };
 
