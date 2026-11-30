@@ -870,6 +870,69 @@ pub(crate) fn consume_present_depth_candidate(
     Some(candidate)
 }
 
+/// Record the exact color/depth pair that survived frame, resource-identity,
+/// descriptor and GPU-completion checks. This is discovery telemetry only:
+/// it deliberately does not transition resources or call Streamline.
+#[cfg(windows)]
+pub(crate) fn report_present_depth_candidate(
+    frame: u64,
+    guest_color_resource: usize,
+    candidate: &PresentedDepthCandidate,
+) {
+    use std::sync::atomic::Ordering;
+
+    let color_desc = unsafe { candidate.color.texture.GetDesc() };
+    let depth_desc = unsafe { candidate.depth.texture.GetDesc() };
+    let color_state = candidate.color.state.load(Ordering::Acquire);
+    let depth_state = candidate.depth.state.load(Ordering::Acquire);
+    let signature = (
+        candidate.color.serial,
+        candidate.depth.serial,
+        color_desc.Width,
+        color_desc.Height,
+        color_desc.Format.0,
+        depth_desc.Format.0,
+        color_state,
+        depth_state,
+    );
+    static REPORTED: OnceLock<std::sync::Mutex<Vec<(u64, u64, u64, u32, i32, i32, u32, u32)>>> =
+        OnceLock::new();
+    let mut reported = REPORTED
+        .get_or_init(|| std::sync::Mutex::new(Vec::new()))
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if reported.contains(&signature) || reported.len() >= 128 {
+        return;
+    }
+    reported.push(signature);
+    drop(reported);
+
+    tracing::info!(
+        target: "victory_gpu::dlss",
+        frame,
+        guest_color_resource = format_args!("{guest_color_resource:#x}"),
+        color_serial = candidate.color.serial,
+        depth_serial = candidate.depth.serial,
+        color_width = color_desc.Width,
+        color_height = color_desc.Height,
+        color_format = color_desc.Format.0,
+        color_flags = format_args!("{:#x}", color_desc.Flags.0),
+        depth_width = depth_desc.Width,
+        depth_height = depth_desc.Height,
+        depth_format = depth_desc.Format.0,
+        depth_flags = format_args!("{:#x}", depth_desc.Flags.0),
+        depth_view_format = candidate.depth_view_format,
+        depth_view_dimension = candidate.depth_view_dimension,
+        color_state = format_args!("{color_state:#x}"),
+        depth_state = format_args!("{depth_state:#x}"),
+        color_state_class = ?classify_host_resource_state(color_state),
+        depth_state_class = ?classify_host_resource_state(depth_state),
+        color_shader_readable = is_shader_resource_readable(color_state),
+        depth_shader_readable = is_shader_resource_readable(depth_state),
+        "DLSS discovery: exact completed presented color/depth pair captured; state and descriptor telemetry only"
+    );
+}
+
 
 /// A validated, CPU-side proposal for moving a completed resource into a
 /// shader-resource state. This deliberately does not create or submit a
