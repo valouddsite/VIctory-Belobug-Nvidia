@@ -119,7 +119,12 @@ extern "C" int32_t victory_streamline_init(const wchar_t* plugin_dir) {
     // calls unintercepted until the full proxy/native interface split exists.
     // Command-list state tracking is disabled (the SDK default); the host
     // must restore state after any future slEvaluateFeature call.
-    preferences.flags = sl::PreferenceFlags::eDisableCLStateTracking;
+    // The upcoming renderer integration uses frame-scoped resource tags. Enable
+    // the matching Streamline mode now so slSetTagForFrame is the only tagging
+    // API used when verified inputs become available.
+    preferences.flags = static_cast<sl::PreferenceFlags>(
+        sl::PreferenceFlags::eDisableCLStateTracking |
+        sl::PreferenceFlags::eUseFrameBasedResourceTagging);
 
     return static_cast<int32_t>(g_init(preferences, sl::kSDKVersion));
 }
