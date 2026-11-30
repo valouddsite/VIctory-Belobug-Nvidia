@@ -2112,6 +2112,7 @@ mod temporal_metadata_tests {
 pub enum TemporalHistoryResetReason {
     InitialFrame,
     RenderExtentChanged,
+    OutputExtentChanged,
     CameraCut,
     ExplicitReset,
     FrameDiscontinuity,
@@ -2130,6 +2131,7 @@ pub struct TemporalHistoryStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TemporalHistoryError {
     ZeroRenderExtent,
+    ZeroOutputExtent,
 }
 
 /// Tracks frame continuity and reset conditions for a future temporal upscaler.
@@ -2139,14 +2141,15 @@ pub enum TemporalHistoryError {
 /// pixels or motion vectors are available.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct TemporalHistoryTracker {
-    previous_frame: Option<(u64, u32, u32)>,
+    previous_frame: Option<(u64, u32, u32, u32, u32)>,
 }
 
 impl TemporalHistoryTracker {
-    /// Advance the history lifecycle for one rendered frame.
+    /// Advance history when only the render extent is available.
     ///
-    /// Camera cuts and explicit resets invalidate the prior frame. Resize,
-    /// first-frame and non-consecutive frame indices are detected automatically.
+    /// This compatibility entry point treats output and render extents as
+    /// identical. DLSS callers should prefer `begin_frame_for_resolution`
+    /// so a display-resolution change also invalidates temporal history.
     pub fn begin_frame(
         &mut self,
         frame_index: u64,
@@ -2155,28 +2158,64 @@ impl TemporalHistoryTracker {
         camera_cut: bool,
         explicit_reset: bool,
     ) -> Result<TemporalHistoryStatus, TemporalHistoryError> {
+        self.begin_frame_for_resolution(
+            frame_index,
+            render_width,
+            render_height,
+            render_width,
+            render_height,
+            camera_cut,
+            explicit_reset,
+        )
+    }
+
+    /// Advance history for one rendered frame while tracking both render and
+    /// final output extents. A change to either extent invalidates the previous
+    /// frame, even when the internal render resolution remains unchanged.
+    pub fn begin_frame_for_resolution(
+        &mut self,
+        frame_index: u64,
+        render_width: u32,
+        render_height: u32,
+        output_width: u32,
+        output_height: u32,
+        camera_cut: bool,
+        explicit_reset: bool,
+    ) -> Result<TemporalHistoryStatus, TemporalHistoryError> {
         if render_width == 0 || render_height == 0 {
             return Err(TemporalHistoryError::ZeroRenderExtent);
+        }
+        if output_width == 0 || output_height == 0 {
+            return Err(TemporalHistoryError::ZeroOutputExtent);
         }
 
         let reset_reason = match self.previous_frame {
             None => Some(TemporalHistoryResetReason::InitialFrame),
-            Some((_, width, height)) if width != render_width || height != render_height => {
+            Some((_, width, height, _, _)) if width != render_width || height != render_height => {
                 Some(TemporalHistoryResetReason::RenderExtentChanged)
             }
+            Some((_, _, _, width, height)) if width != output_width || height != output_height => {
+                Some(TemporalHistoryResetReason::OutputExtentChanged)
+            }
             Some(_) if camera_cut => Some(TemporalHistoryResetReason::CameraCut),
-            Some((_, _, _)) if explicit_reset => {
+            Some((_, _, _, _, _)) if explicit_reset => {
                 Some(TemporalHistoryResetReason::ExplicitReset)
             }
-            Some((previous_index, _, _))
+            Some((previous_index, _, _, _, _))
                 if previous_index.checked_add(1) != Some(frame_index) =>
             {
                 Some(TemporalHistoryResetReason::FrameDiscontinuity)
             }
-            Some((_, _, _)) => None,
+            Some((_, _, _, _, _)) => None,
         };
 
-        self.previous_frame = Some((frame_index, render_width, render_height));
+        self.previous_frame = Some((
+            frame_index,
+            render_width,
+            render_height,
+            output_width,
+            output_height,
+        ));
         Ok(TemporalHistoryStatus {
             previous_frame_valid: reset_reason.is_none(),
             reset_reason,
@@ -2211,6 +2250,38 @@ mod temporal_history_tests {
         let status = tracker.begin_frame(11, 1920, 1080, false, false).unwrap();
         assert!(status.previous_frame_valid);
         assert_eq!(status.reset_reason, None);
+    }
+
+    #[test]
+    fn output_resolution_change_invalidates_history_even_when_render_extent_is_stable() {
+        let mut tracker = TemporalHistoryTracker::default();
+        tracker
+            .begin_frame_for_resolution(1, 1280, 720, 1920, 1080, false, false)
+            .unwrap();
+        let status = tracker
+            .begin_frame_for_resolution(2, 1280, 720, 2560, 1440, false, false)
+            .unwrap();
+        assert_eq!(status.reset_reason, Some(Reset::OutputExtentChanged));
+        assert!(!status.previous_frame_valid);
+
+        let next = tracker
+            .begin_frame_for_resolution(3, 1280, 720, 2560, 1440, false, false)
+            .unwrap();
+        assert!(next.previous_frame_valid);
+        assert_eq!(next.reset_reason, None);
+    }
+
+    #[test]
+    fn zero_output_extent_is_rejected_without_advancing_history() {
+        let mut tracker = TemporalHistoryTracker::default();
+        assert_eq!(
+            tracker.begin_frame_for_resolution(1, 1280, 720, 0, 1080, false, false),
+            Err(super::TemporalHistoryError::ZeroOutputExtent)
+        );
+        let valid = tracker
+            .begin_frame_for_resolution(1, 1280, 720, 1920, 1080, false, false)
+            .unwrap();
+        assert_eq!(valid.reset_reason, Some(Reset::InitialFrame));
     }
 
     #[test]
