@@ -22,11 +22,13 @@ pub struct DlssOptimalSettings {
 
 /// One-entry cache for successful plugin settings. Platform-independent so
 /// its matching and replacement behavior can be unit-tested without the SDK.
+#[cfg(any(all(windows, victory_streamline_sdk), test))]
 #[derive(Debug, Default)]
 struct OptimalSettingsCache {
     entry: Option<(crate::dlss::Quality, u32, u32, bool, DlssOptimalSettings)>,
 }
 
+#[cfg(any(all(windows, victory_streamline_sdk), test))]
 impl OptimalSettingsCache {
     fn get(
         &self,
