@@ -282,6 +282,21 @@ pub fn optimal_settings(quality: crate::dlss::Quality, output_width: u32, output
     if output_width == 0 || output_height == 0 { return None; }
     #[cfg(all(windows, victory_streamline_sdk))]
     {
+        // Streamline's feature functions are documented as not thread-safe.
+        // Serialize calls and retain successful results for an unchanged
+        // output extent/quality/HDR tuple instead of querying on every frame.
+        static CACHE: OnceLock<std::sync::Mutex<Option<(
+            crate::dlss::Quality, u32, u32, bool, DlssOptimalSettings
+        )>>> = OnceLock::new();
+        let mut cache = CACHE.get_or_init(|| std::sync::Mutex::new(None))
+            .lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((cached_quality, cached_width, cached_height, cached_hdr, settings)) = *cache {
+            if cached_quality == quality && cached_width == output_width
+                && cached_height == output_height && cached_hdr == hdr
+            {
+                return Some(settings);
+            }
+        }
         if !INITIALIZED.load(Ordering::Acquire) || !DLSS_SUPPORTED.load(Ordering::Acquire) { return None; }
         let phase = CONTRACT.lock().unwrap_or_else(|e| e.into_inner()).phase();
         if phase != StreamlinePhase::FeatureSupportChecked { return None; }
@@ -307,7 +322,10 @@ pub fn optimal_settings(quality: crate::dlss::Quality, output_width: u32, output
             max_height,
         };
         match settings.validate() {
-            Ok(settings) => Some(settings),
+            Ok(settings) => {
+                *cache = Some((quality, output_width, output_height, hdr, settings));
+                Some(settings)
+            }
             Err(error) => {
                 tracing::warn!(?error, output_width, output_height, ?settings, "DLSS: plugin returned invalid optimal-resolution bounds");
                 None
