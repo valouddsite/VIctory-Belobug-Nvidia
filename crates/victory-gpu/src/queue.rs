@@ -1134,12 +1134,17 @@ fn show_planes(
             texture,
         ))
         .flatten();
-    let _depth_candidate = if depth_candidate.is_some() && !gpu_submissions_quiescent() {
+    let depth_candidate = if depth_candidate.is_some() && !gpu_submissions_quiescent() {
         crate::dlss::report_present_candidate_not_quiescent();
         None
     } else {
         depth_candidate
     };
+    if let Some(candidate) = depth_candidate.as_ref() {
+        crate::dlss::report_present_depth_candidate(what.frame, what.resource, candidate);
+    }
+    // Keep the validated candidate alive across the presentation call. This
+    // is not yet a DLSS evaluation or a resource-state transition.
     let shown = host.present_planes(texture, state, overlay, what.frame);
     #[cfg(feature = "diagnostics")]
     blinks(what.frame, what.resource as This, state, shown);
