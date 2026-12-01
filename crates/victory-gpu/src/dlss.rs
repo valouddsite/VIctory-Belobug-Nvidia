@@ -2757,7 +2757,7 @@ mod temporal_jitter_conversion_tests {
             TemporalJitter { x_pixels: 0.5, y_pixels: 0.0 }, 1920, 1080
         ).is_none());
         assert!(temporal_jitter_to_ndc(
-            TemporalJitter { x_pixels: 0.0, y_pixels: -0.5 }, 1920, 1080
+            TemporalJitter { x_pixels: 0.0, y_pixels: 0.5 }, 1920, 1080
         ).is_none());
     }
 }
