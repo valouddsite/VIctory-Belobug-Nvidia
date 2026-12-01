@@ -1332,37 +1332,42 @@ impl State {
                     );
                     crate::dlss::report_depth_pair_status(status);
                     if status == crate::dlss::DepthPairStatus::Compatible {
+                        let motion_vectors = unique_motion_vectors.as_ref().and_then(|(candidate, view_format)| {
+                            if std::sync::Arc::ptr_eq(candidate, &color_copy)
+                                || std::sync::Arc::ptr_eq(candidate, &depth_copy)
+                            {
+                                return None;
+                            }
+                            let color_desc = unsafe { color_copy.texture.GetDesc() };
+                            let motion_desc = unsafe { candidate.texture.GetDesc() };
+                            let info = |desc: windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC| crate::dlss::TextureInfo {
+                                width: desc.Width.min(u64::from(u32::MAX)) as u32,
+                                height: desc.Height,
+                                samples: desc.SampleDesc.Count,
+                                dimension: desc.Dimension.0 as u32,
+                                format: desc.Format.0 as u32,
+                                array_size: desc.DepthOrArraySize as u32,
+                                flags: desc.Flags.0 as u32,
+                            };
+                            (crate::dlss::validate_motion_vector_resource_shape(
+                                info(color_desc), info(motion_desc), *view_format,
+                            ) == crate::dlss::MotionVectorResourceShapeStatus::StructurallyEligible)
+                                .then(|| crate::dlss::MotionVectorTextureCandidate {
+                                    texture: candidate.clone(),
+                                    view_format: *view_format,
+                                })
+                        });
                         crate::dlss::register_present_depth_candidate(
-                            candidate_frame,
-                            color_key,
-                            color_copy.clone(),
-                            depth_copy.clone(),
-                            unique_motion_vectors.as_ref().and_then(|(candidate, view_format)| {
-                                if std::sync::Arc::ptr_eq(candidate, &color_copy)
-                                    || std::sync::Arc::ptr_eq(candidate, &depth_copy)
-                                {
-                                    return None;
-                                }
-                                let color_desc = unsafe { color_copy.texture.GetDesc() };
-                                let motion_desc = unsafe { candidate.texture.GetDesc() };
-                                let info = |desc: windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC| crate::dlss::TextureInfo {
-                                    width: desc.Width.min(u64::from(u32::MAX)) as u32,
-                                    height: desc.Height,
-                                    samples: desc.SampleDesc.Count,
-                                    dimension: desc.Dimension.0 as u32,
-                                    format: desc.Format.0 as u32,
-                                    array_size: desc.DepthOrArraySize as u32,
-                                    flags: desc.Flags.0 as u32,
-                                };
-                                (crate::dlss::validate_motion_vector_resource_shape(
-                                    info(color_desc), info(motion_desc), *view_format,
-                                ) == crate::dlss::MotionVectorResourceShapeStatus::StructurallyEligible)
-                                    .then(|| candidate.clone())
-                            }),
-                            unique_motion_vectors.as_ref().map(|(_, view_format)| *view_format),
-                            list as *const HostList as usize,
-                            depth_view.Format.0 as u32,
-                            depth_view.ViewDimension.0 as u32,
+                            crate::dlss::PresentDepthCandidateRegistration {
+                                frame: candidate_frame,
+                                color_resource: color_key,
+                                color: color_copy.clone(),
+                                depth: depth_copy.clone(),
+                                motion_vectors,
+                                recording_list: list as *const HostList as usize,
+                                depth_view_format: depth_view.Format.0 as u32,
+                                depth_view_dimension: depth_view.ViewDimension.0 as u32,
+                            },
                         );
                     } else {
                         crate::dlss::invalidate_present_depth_candidate(candidate_frame, color_key);

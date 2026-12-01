@@ -799,13 +799,31 @@ impl<T: PartialEq + SubmissionTracked> FrameCandidateRegistry<T> {
 }
 
 #[cfg(windows)]
+pub(crate) struct MotionVectorTextureCandidate {
+    pub(crate) texture: std::sync::Arc<crate::resource::HostTexture>,
+    pub(crate) view_format: u32,
+}
+
+/// All data needed to register one frame-local color/depth/MRT candidate.
+#[cfg(windows)]
+pub(crate) struct PresentDepthCandidateRegistration {
+    pub(crate) frame: u64,
+    pub(crate) color_resource: usize,
+    pub(crate) color: std::sync::Arc<crate::resource::HostTexture>,
+    pub(crate) depth: std::sync::Arc<crate::resource::HostTexture>,
+    pub(crate) motion_vectors: Option<MotionVectorTextureCandidate>,
+    pub(crate) recording_list: usize,
+    pub(crate) depth_view_format: u32,
+    pub(crate) depth_view_dimension: u32,
+}
+
+#[cfg(windows)]
 pub(crate) struct PresentedDepthCandidate {
     color: std::sync::Arc<crate::resource::HostTexture>,
     depth: std::sync::Arc<crate::resource::HostTexture>,
     /// A unique float2 MRT bound with this color/depth pair in the same
     /// command-list recording. It remains an unverified candidate only.
-    motion_vectors: Option<std::sync::Arc<crate::resource::HostTexture>>,
-    motion_vector_view_format: Option<u32>,
+    motion_vectors: Option<MotionVectorTextureCandidate>,
     recording_list: usize,
     submission: Option<u64>,
     depth_view_format: u32,
@@ -818,11 +836,13 @@ impl PartialEq for PresentedDepthCandidate {
         std::sync::Arc::ptr_eq(&self.color, &other.color)
             && std::sync::Arc::ptr_eq(&self.depth, &other.depth)
             && match (&self.motion_vectors, &other.motion_vectors) {
-                (Some(left), Some(right)) => std::sync::Arc::ptr_eq(left, right),
+                (Some(left), Some(right)) => {
+                    std::sync::Arc::ptr_eq(&left.texture, &right.texture)
+                        && left.view_format == right.view_format
+                }
                 (None, None) => true,
                 _ => false,
             }
-            && self.motion_vector_view_format == other.motion_vector_view_format
             && self.recording_list == other.recording_list
     }
 }
@@ -859,16 +879,18 @@ static PRESENT_DEPTH_CANDIDATES: OnceLock<
 /// ambiguous and will not be exposed as a temporal input.
 #[cfg(windows)]
 pub(crate) fn register_present_depth_candidate(
-    frame: u64,
-    color_resource: usize,
-    color: std::sync::Arc<crate::resource::HostTexture>,
-    depth: std::sync::Arc<crate::resource::HostTexture>,
-    motion_vectors: Option<std::sync::Arc<crate::resource::HostTexture>>,
-    motion_vector_view_format: Option<u32>,
-    recording_list: usize,
-    depth_view_format: u32,
-    depth_view_dimension: u32,
+    registration: PresentDepthCandidateRegistration,
 ) {
+    let PresentDepthCandidateRegistration {
+        frame,
+        color_resource,
+        color,
+        depth,
+        motion_vectors,
+        recording_list,
+        depth_view_format,
+        depth_view_dimension,
+    } = registration;
     let candidates = PRESENT_DEPTH_CANDIDATES
         .get_or_init(|| std::sync::Mutex::new(FrameCandidateRegistry::default()));
     candidates
@@ -881,7 +903,6 @@ pub(crate) fn register_present_depth_candidate(
                 color,
                 depth,
                 motion_vectors,
-                motion_vector_view_format,
                 recording_list,
                 submission: None,
                 depth_view_format,
@@ -964,14 +985,12 @@ pub(crate) fn consume_present_depth_candidate(
         candidate.depth_view_format,
         candidate.depth_view_dimension,
     );
-    if let (Some(motion_vectors), Some(view_format)) =
-        (candidate.motion_vectors.as_ref(), candidate.motion_vector_view_format)
-    {
+    if let Some(motion_vectors) = candidate.motion_vectors.as_ref() {
         let motion_desc = unsafe { motion_vectors.texture.GetDesc() };
         let motion_status = validate_motion_vector_resource_shape(
             info(color_desc),
             info(motion_desc),
-            view_format,
+            motion_vectors.view_format,
         );
         if motion_status != MotionVectorResourceShapeStatus::StructurallyEligible {
             tracing::warn!(
@@ -981,7 +1000,6 @@ pub(crate) fn consume_present_depth_candidate(
                 "DLSS preflight: same-frame float2 MRT candidate failed final shape validation; motion vectors remain unavailable"
             );
             candidate.motion_vectors = None;
-            candidate.motion_vector_view_format = None;
         }
     }
     report_depth_pair_status(status);
