@@ -12,6 +12,7 @@
 | Viewport options / optimal-settings query | ACTIVE (diagnostic only) | Apply returned render extent to the renderer |
 | Temporal history reset detection | ACTIVE (CPU-side only) | Tracks render and final-output extents and invalidates history on either resize; connect it to the real frame loop and GPU history textures |
 | Exact presented color/depth capture | PARTIAL | Capture/identity/fence/descriptor checks and per-pair telemetry are active; establish authoritative cross-queue state ownership and record real barriers |
+| Motion-vector format validation | ACTIVE (CPU-side only) | Captures DXGI_FORMAT from resource descriptors and accepts only R16G16_FLOAT (34) or R32G32_FLOAT (16), as required by NVIDIA's DLSS SR input guide; does not discover or generate vectors |
 | Motion vectors | NOT ACTIVE | Identify verified guest vectors or implement correct per-pixel vectors |
 | Projection jitter / GPU history | NOT ACTIVE | Apply jitter to projection and maintain previous-frame transforms/history textures |
 | Render-graph insertion | NOT ACTIVE | Run SR after scene rendering and before UI/output composition |
@@ -43,6 +44,7 @@ That is a presentation path, not a DLSS integration. At this boundary the render
 - a deterministic Halton(2,3) sub-pixel jitter sequence generator returning centered render-pixel offsets; projection-matrix application and matching Streamline constants remain unwired;
 - a `TemporalFramePlan` that advances history tracking and returns the same frame's render extent, Halton jitter, history-validity flag and reset reason as one CPU-side value; it does not apply projection jitter or create GPU history;
 - a strict resolved-input gate that rejects multisampled color, depth or motion-vector textures until the renderer supplies single-sample inputs; this prevents passing an MSAA render target directly into the future DLSS SR evaluation path;
+- a motion-vector format gate that captures the actual DXGI resource format and accepts only `DXGI_FORMAT_R16G16_FLOAT` (34) or `DXGI_FORMAT_R32G32_FLOAT` (16), the two-channel floating-point formats specified by NVIDIA for DLSS SR; it rejects other formats but does not prove that the vectors contain correct camera and object motion;
 - an ordinary-2D-resource gate that rejects texture arrays until the renderer exposes an explicit, validated array-slice/SRV selection, avoiding implicit or ambiguous slice selection;
 - a shader-resource eligibility gate that reads the actual host D3D12 resource flags and rejects color, depth or motion-vector inputs carrying `D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE`; it does not prove that the current resource state is synchronized or that a usable SRV has been created;
 - a final-output contract requiring a distinct, final-resolution, single-sample 2D texture with one array slice and `D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS`; it rejects aliasing with scene inputs. The current swap-chain back buffer is not assumed to satisfy this contract;
