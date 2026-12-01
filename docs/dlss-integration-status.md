@@ -28,9 +28,11 @@
 
 ## Latest completed CI validation
 
-[Workflow run 46627330577](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46627330577) completed with **6/6 jobs successful** on 2026-12-01: Clippy, Windows launcher validation, default workspace tests, diagnostics workspace tests, Streamline SDK 2.14.16 native-bridge compile/test, and the aggregate check. No jobs remain in progress. This confirms Rust tests and optional bridge compatibility against the pinned SDK headers only; it does not demonstrate Streamline runtime loading, a real `slEvaluateFeature` call, DLSS output presentation, or operation on an RTX 5060. No new Windows package artifact was produced by this run.
+[Workflow run 46629002982](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46629002982) completed on 2026-12-01 with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 native-bridge compile, default workspace tests, Clippy (including diagnostics), diagnostics workspace tests and aggregate check. Every job is terminal with `success`; no job remains in progress.
 
-The validation was initiated through isolated PR [#70](https://github.com/valouddsite/VIctory-Belobug-Nvidia/pull/70), targeting `dlss-ci-validation-base`. GitHub reports that PR merged into that isolated validation branch; it did not target or modify `main`. The working branch remains `a-publier`.
+The SDK-enabled job compiles/tests the optional bridge against the pinned NVIDIA Streamline SDK 2.14.16 headers. This does not demonstrate runtime DLL loading, a real `slEvaluateFeature` call, DLSS output presentation or operation on physical RTX 5060 hardware. This run did not create a new Windows package; the latest recorded package remains [run 46600478256](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46600478256).
+
+Validation PR [#71](https://github.com/valouddsite/VIctory-Belobug-Nvidia/pull/71) is closed as merged into the isolated `dlss-ci-validation-base` branch only. It did not target or modify `main`; the working branch remains `a-publier`.
 
 ## What exists today
 
