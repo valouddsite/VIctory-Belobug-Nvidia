@@ -241,9 +241,9 @@ cargo test -p victory-gpu --all-features --locked -- --test-threads=1
 
 This compiles the optional native C++ bridge against the real SDK headers and exercises the crate's Rust tests with `victory_streamline_sdk` enabled. The SDK checkout is a build-time CI dependency only; no NVIDIA runtime DLLs or DLSS plugins are included in the test package. The standard SDK-free CI jobs remain useful for validating the fallback path.
 
-**Latest verification — 2026-12-01, branch `a-publier`, commit `e8f4f62`, validated through isolated draft PR #68 (not merged):**
+**Latest verification — 2026-12-01, branch `a-publier`, commit `120660c`, validated through isolated draft PR #69 (closed without merge):**
 
-- [CI run 46624032554](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46624032554) completed successfully: all six jobs passed — Clippy (normal and diagnostics), default tests, diagnostics tests, Windows launcher validation, optional Streamline SDK 2.14.16 bridge compile/test, and aggregate check.
+- [CI run 46626105265](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46626105265) completed successfully: all six jobs passed — Clippy, default workspace tests, diagnostics workspace tests, Windows launcher validation, optional Streamline SDK 2.14.16 bridge compile/test, and aggregate check. This was a CI-only validation run, not a Windows package build.
 - The latest regression coverage includes render-pixel Halton jitter conversion to D3D viewport NDC, vertical-axis sign handling and half-pixel boundary validation. The helper remains CPU-only; it does not apply jitter to the guest projection matrix.
 - The previously recorded [Windows package run 46600478256](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46600478256) remains the latest package validation; run 46624032554 did not create a new package artifact.
 
