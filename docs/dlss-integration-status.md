@@ -26,6 +26,12 @@
 | Safe fallback | ACTIVE | Preserve normal presentation on every unsupported/error path |
 | CI / hardware validation | PARTIAL | CI covers software/build checks; physical RTX 5060 validation remains outstanding |
 
+## Latest completed CI validation
+
+[Workflow run 46627330577](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46627330577) completed with **6/6 jobs successful** on 2026-12-01: Clippy, Windows launcher validation, default workspace tests, diagnostics workspace tests, Streamline SDK 2.14.16 native-bridge compile/test, and the aggregate check. No jobs remain in progress. This confirms Rust tests and optional bridge compatibility against the pinned SDK headers only; it does not demonstrate Streamline runtime loading, a real `slEvaluateFeature` call, DLSS output presentation, or operation on an RTX 5060. No new Windows package artifact was produced by this run.
+
+The validation was initiated through isolated draft PR [#70](https://github.com/valouddsite/VIctory-Belobug-Nvidia/pull/70), targeting `dlss-ci-validation-base`; it was not merged. The working branch remains `a-publier` and `main` was not modified.
+
 ## What exists today
 
 The Windows host renderer creates a Direct3D 12 device, a host direct queue, a window and a DXGI swap chain. Its current `Host::present_planes` path takes the completed guest output texture (and optionally a second Series S plane), copies or composites it into the swap-chain back buffer, and calls `Present`.
