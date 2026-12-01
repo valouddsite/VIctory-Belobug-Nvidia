@@ -96,7 +96,7 @@ The Windows CI now includes a dedicated job that checks out the official NVIDIA 
 
 Only the SDK source headers are used for this compile/test job. Streamline runtime DLLs and DLSS plugins are not packaged or deployed by CI.
 
-**Latest code verification — 2026-12-01, branch `a-publier`, validated by isolated draft PR #70 (not merged):**
+**Latest code verification — 2026-12-01, branch `a-publier`, validated by isolated PR #70, merged only into `dlss-ci-validation-base` (not into `main`):**
 - [CI run 46627330577](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46627330577): **all six jobs completed successfully** — Clippy, Windows launcher validation, default workspace tests, diagnostics workspace tests, optional Streamline SDK 2.14.16 native-bridge compile/test, and aggregate validation. Every job is terminal with `success`; no job remains in progress. This is a software/SDK-header validation run, not a physical-GPU DLSS test and not a new Windows package build.
 - [Previous CI run 46626105265](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46626105265) also completed all six jobs successfully. The latest run adds a further complete validation pass for the current documentation/branch state.
 - The previously validated [Windows test package run 46600478256](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46600478256) remains the latest recorded package artifact; run 46627330577 did not build or publish a new package.
