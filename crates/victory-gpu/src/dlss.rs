@@ -609,6 +609,99 @@ pub fn validate_depth_pair(
 }
 
 
+/// Structural classification for a float2 render target considered as a
+/// possible motion-vector texture. "StructurallyEligible" is not semantic
+/// verification: shader writes, units, direction and temporal correspondence
+/// still require capture/disassembly evidence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MotionVectorResourceShapeStatus {
+    StructurallyEligible,
+    UnsupportedViewFormat,
+    NotTexture2D,
+    ExtentMismatch,
+    Multisampled,
+    TextureArray,
+    ShaderResourceDenied,
+    MissingExtent,
+}
+
+/// Validate only the D3D12 shape/format contract of a possible motion-vector
+/// target against the scene color extent. Never infer vector semantics.
+pub fn validate_motion_vector_resource_shape(
+    color: TextureInfo,
+    motion_vectors: TextureInfo,
+    motion_vector_view_format: u32,
+) -> MotionVectorResourceShapeStatus {
+    const TEXTURE2D: u32 = 3;
+    const DENY_SHADER_RESOURCE: u32 = 0x8;
+    if !is_motion_vector_format(motion_vector_view_format) {
+        return MotionVectorResourceShapeStatus::UnsupportedViewFormat;
+    }
+    if color.width == 0 || color.height == 0
+        || motion_vectors.width == 0 || motion_vectors.height == 0
+    {
+        return MotionVectorResourceShapeStatus::MissingExtent;
+    }
+    if color.dimension != TEXTURE2D || motion_vectors.dimension != TEXTURE2D {
+        return MotionVectorResourceShapeStatus::NotTexture2D;
+    }
+    if color.width != motion_vectors.width || color.height != motion_vectors.height {
+        return MotionVectorResourceShapeStatus::ExtentMismatch;
+    }
+    if color.samples != 1 || motion_vectors.samples != 1 {
+        return MotionVectorResourceShapeStatus::Multisampled;
+    }
+    if motion_vectors.array_size != 1 {
+        return MotionVectorResourceShapeStatus::TextureArray;
+    }
+    if motion_vectors.flags & DENY_SHADER_RESOURCE != 0 {
+        return MotionVectorResourceShapeStatus::ShaderResourceDenied;
+    }
+    MotionVectorResourceShapeStatus::StructurallyEligible
+}
+
+#[cfg(test)]
+mod motion_vector_resource_shape_tests {
+    use super::{validate_motion_vector_resource_shape, MotionVectorResourceShapeStatus as Status, TextureInfo};
+
+    fn texture(width: u32, height: u32, format: u32) -> TextureInfo {
+        TextureInfo { width, height, samples: 1, dimension: 3, format, array_size: 1, flags: 0 }
+    }
+
+    #[test]
+    fn accepts_only_structurally_eligible_float2_targets() {
+        assert_eq!(
+            validate_motion_vector_resource_shape(texture(1920,1080,28), texture(1920,1080,34), 34),
+            Status::StructurallyEligible
+        );
+        assert_eq!(
+            validate_motion_vector_resource_shape(texture(1920,1080,28), texture(1920,1080,16), 16),
+            Status::StructurallyEligible
+        );
+    }
+
+    #[test]
+    fn rejects_wrong_format_extent_dimension_samples_arrays_and_flags() {
+        let color = texture(1920,1080,28);
+        let mut candidate = texture(1920,1080,34);
+        assert_eq!(validate_motion_vector_resource_shape(color,candidate,28), Status::UnsupportedViewFormat);
+        candidate.width = 1280;
+        assert_eq!(validate_motion_vector_resource_shape(color,candidate,34), Status::ExtentMismatch);
+        candidate = texture(1920,1080,34);
+        candidate.dimension = 4;
+        assert_eq!(validate_motion_vector_resource_shape(color,candidate,34), Status::NotTexture2D);
+        candidate = texture(1920,1080,34);
+        candidate.samples = 4;
+        assert_eq!(validate_motion_vector_resource_shape(color,candidate,34), Status::Multisampled);
+        candidate = texture(1920,1080,34);
+        candidate.array_size = 2;
+        assert_eq!(validate_motion_vector_resource_shape(color,candidate,34), Status::TextureArray);
+        candidate = texture(1920,1080,34);
+        candidate.flags = 0x8;
+        assert_eq!(validate_motion_vector_resource_shape(color,candidate,34), Status::ShaderResourceDenied);
+    }
+}
+
 /// Report each depth-pair validation outcome at most once per process.
 /// This is diagnostic only; it does not authorize DLSS evaluation.
 pub(crate) fn report_depth_pair_status(status: DepthPairStatus) {
@@ -709,6 +802,10 @@ impl<T: PartialEq + SubmissionTracked> FrameCandidateRegistry<T> {
 pub(crate) struct PresentedDepthCandidate {
     color: std::sync::Arc<crate::resource::HostTexture>,
     depth: std::sync::Arc<crate::resource::HostTexture>,
+    /// A unique float2 MRT bound with this color/depth pair in the same
+    /// command-list recording. It remains an unverified candidate only.
+    motion_vectors: Option<std::sync::Arc<crate::resource::HostTexture>>,
+    motion_vector_view_format: Option<u32>,
     recording_list: usize,
     submission: Option<u64>,
     depth_view_format: u32,
@@ -720,6 +817,12 @@ impl PartialEq for PresentedDepthCandidate {
     fn eq(&self, other: &Self) -> bool {
         std::sync::Arc::ptr_eq(&self.color, &other.color)
             && std::sync::Arc::ptr_eq(&self.depth, &other.depth)
+            && match (&self.motion_vectors, &other.motion_vectors) {
+                (Some(left), Some(right)) => std::sync::Arc::ptr_eq(left, right),
+                (None, None) => true,
+                _ => false,
+            }
+            && self.motion_vector_view_format == other.motion_vector_view_format
             && self.recording_list == other.recording_list
     }
 }
@@ -760,6 +863,8 @@ pub(crate) fn register_present_depth_candidate(
     color_resource: usize,
     color: std::sync::Arc<crate::resource::HostTexture>,
     depth: std::sync::Arc<crate::resource::HostTexture>,
+    motion_vectors: Option<std::sync::Arc<crate::resource::HostTexture>>,
+    motion_vector_view_format: Option<u32>,
     recording_list: usize,
     depth_view_format: u32,
     depth_view_dimension: u32,
@@ -775,6 +880,8 @@ pub(crate) fn register_present_depth_candidate(
             PresentedDepthCandidate {
                 color,
                 depth,
+                motion_vectors,
+                motion_vector_view_format,
                 recording_list,
                 submission: None,
                 depth_view_format,
@@ -857,6 +964,26 @@ pub(crate) fn consume_present_depth_candidate(
         candidate.depth_view_format,
         candidate.depth_view_dimension,
     );
+    if let (Some(motion_vectors), Some(view_format)) =
+        (candidate.motion_vectors.as_ref(), candidate.motion_vector_view_format)
+    {
+        let motion_desc = unsafe { motion_vectors.texture.GetDesc() };
+        let motion_status = validate_motion_vector_resource_shape(
+            info(color_desc),
+            info(motion_desc),
+            view_format,
+        );
+        if motion_status != MotionVectorResourceShapeStatus::StructurallyEligible {
+            tracing::warn!(
+                frame,
+                color_resource,
+                ?motion_status,
+                "DLSS preflight: same-frame float2 MRT candidate failed final shape validation; motion vectors remain unavailable"
+            );
+            candidate.motion_vectors = None;
+            candidate.motion_vector_view_format = None;
+        }
+    }
     report_depth_pair_status(status);
     if status != DepthPairStatus::Compatible {
         tracing::warn!(

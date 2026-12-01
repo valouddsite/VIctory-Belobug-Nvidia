@@ -148,6 +148,8 @@ When investigating whether a title binds a separate motion-vector render target,
 
 The trace now records the guest-resource and host-texture identities plus the recording-list identity for each distinct float2 candidate (bounded to 512 identities per process). Pixel-shader export-mask events also include the upcoming frame index, so a captured log can correlate shader hashes/export slots with render-target bindings and the frame/list that recorded them. These pointer identities are process-local diagnostics, not persistent resource IDs or proof of velocity data. To finish task 1, capture a real title run with `VICTORY_DLSS_MRT_TRACE=1` and inspect the shader writes and candidate contents; no game capture or shader evidence is currently present in this repository session.
 
+The draw layer now also associates a *unique structurally eligible* float2 target with the color/depth candidate only when it was bound in the same render-target set and command-list recording. The candidate is retained through the existing frame, submission and exact-presented-color checks. Multiple float2 targets, aliasing with color/depth, incompatible extents, unsupported shape or missing resources leave the motion-vector candidate absent. This tightens task 3's frame/list association without claiming that the texture contains valid velocity values or allowing Streamline tagging.
+
 The optional native bridge now releases the loaded interposer when required exports are missing, when `slInit` fails, and after a successful `slShutdown`. If Streamline shutdown itself fails, the module remains loaded rather than invalidating potentially live SDK state. This is runtime-lifecycle cleanup only; it does not enable DLSS evaluation.
 
 ## ✦ CPU & pipeline optimisations
