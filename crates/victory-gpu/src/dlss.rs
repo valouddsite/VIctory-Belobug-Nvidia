@@ -144,9 +144,11 @@ pub struct TemporalFrameMetadata {
 pub enum TemporalMetadataError {
     ZeroRenderExtent,
     ZeroMotionVectorExtent,
+    ExtentTooLarge,
     MotionVectorExtentMismatch,
     InvalidMotionVectorScale,
     InvalidJitter,
+    JitterOutOfRange,
     MissingPreviousFrame,
 }
 
@@ -162,6 +164,15 @@ pub fn validate_temporal_frame_metadata(
     if metadata.motion_vector_width == 0 || metadata.motion_vector_height == 0 {
         return Err(TemporalMetadataError::ZeroMotionVectorExtent);
     }
+    const MAX_TEXTURE_DIMENSION: u32 = 16_384;
+    if [
+        metadata.render_width,
+        metadata.render_height,
+        metadata.motion_vector_width,
+        metadata.motion_vector_height,
+    ].iter().any(|&extent| extent > MAX_TEXTURE_DIMENSION) {
+        return Err(TemporalMetadataError::ExtentTooLarge);
+    }
     if metadata.motion_vector_width != metadata.render_width
         || metadata.motion_vector_height != metadata.render_height
     {
@@ -176,6 +187,11 @@ pub fn validate_temporal_frame_metadata(
     }
     if !metadata.jitter_x_pixels.is_finite() || !metadata.jitter_y_pixels.is_finite() {
         return Err(TemporalMetadataError::InvalidJitter);
+    }
+    if !(-0.5..0.5).contains(&metadata.jitter_x_pixels)
+        || !(-0.5..0.5).contains(&metadata.jitter_y_pixels)
+    {
+        return Err(TemporalMetadataError::JitterOutOfRange);
     }
     if !metadata.previous_frame_valid {
         return Err(TemporalMetadataError::MissingPreviousFrame);
@@ -2276,6 +2292,26 @@ mod temporal_metadata_tests {
         let mut metadata = valid_metadata();
         metadata.jitter_x_pixels = f32::NAN;
         assert_eq!(validate_temporal_frame_metadata(metadata), Err(Error::InvalidJitter));
+    }
+
+    #[test]
+    fn rejects_jitter_outside_the_subpixel_pixel_range() {
+        let mut metadata = valid_metadata();
+        metadata.jitter_x_pixels = 0.5;
+        assert_eq!(validate_temporal_frame_metadata(metadata), Err(Error::JitterOutOfRange));
+        metadata = valid_metadata();
+        metadata.jitter_y_pixels = -0.5001;
+        assert_eq!(validate_temporal_frame_metadata(metadata), Err(Error::JitterOutOfRange));
+    }
+
+    #[test]
+    fn rejects_texture_extents_above_the_d3d12_2d_limit() {
+        let mut metadata = valid_metadata();
+        metadata.render_width = 16_385;
+        assert_eq!(validate_temporal_frame_metadata(metadata), Err(Error::ExtentTooLarge));
+        metadata = valid_metadata();
+        metadata.motion_vector_height = 16_385;
+        assert_eq!(validate_temporal_frame_metadata(metadata), Err(Error::ExtentTooLarge));
     }
 
     #[test]
