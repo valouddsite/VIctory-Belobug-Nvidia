@@ -462,24 +462,24 @@ fn dump_one(
             };
             tracing::info!(?resource, depths = ?most(depths), top_bytes = ?most(tops), "24-bit depth plane values (value, texels)");
         }
-        if matches!(f.Format.0 as u32, 16 | 34) {
-            if let Some(stats) = motion_vector_readback_stats(
+        if matches!(f.Format.0 as u32, 16 | 34)
+            && let Some(stats) = motion_vector_readback_stats(
                 f.Format.0 as u32, f.Width as usize, f.Height as usize, pitch, rows,
-            ) {
-                tracing::info!(
-                    frame, ?resource,
-                    width = stats.width, height = stats.height,
-                    finite_texels = stats.finite_texels,
-                    non_finite_texels = stats.non_finite_texels,
-                    min_x = stats.min_x, max_x = stats.max_x,
-                    min_y = stats.min_y, max_y = stats.max_y,
-                    mean_x = stats.mean_x, mean_y = stats.mean_y,
-                    mean_abs_x = stats.mean_abs_x, mean_abs_y = stats.mean_abs_y,
-                    near_zero_percent = stats.near_zero_percent,
-                    samples = ?stats.samples,
-                    "DLSS float2 target readback statistics (raw units; semantics not inferred)"
-                );
-            }
+            )
+        {
+            tracing::info!(
+                frame, ?resource,
+                width = stats.width, height = stats.height,
+                finite_texels = stats.finite_texels,
+                non_finite_texels = stats.non_finite_texels,
+                min_x = stats.min_x, max_x = stats.max_x,
+                min_y = stats.min_y, max_y = stats.max_y,
+                mean_x = stats.mean_x, mean_y = stats.mean_y,
+                mean_abs_x = stats.mean_abs_x, mean_abs_y = stats.mean_abs_y,
+                near_zero_percent = stats.near_zero_percent,
+                samples = ?stats.samples,
+                "DLSS float2 target readback statistics (raw units; semantics not inferred)"
+            );
         }
         if let Some(rgba) = to_rgba(f.Format.0 as u32, f.Width as usize, f.Height as usize, pitch, rows) {
             let name = format!(
