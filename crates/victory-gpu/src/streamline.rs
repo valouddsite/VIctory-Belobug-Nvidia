@@ -257,6 +257,7 @@ pub enum DlssSubmissionError {
     StreamlineUnavailable,
     InvalidFrameIndex,
     NullResource,
+    AliasedResources,
     InvalidExtent,
     InvalidCameraMetadata,
     Streamline(i32),
@@ -270,6 +271,23 @@ impl DlssFrameSubmission {
         if self.command_list.is_null() || self.color.is_null() || self.depth.is_null()
             || self.motion_vectors.is_null() || self.output.is_null() {
             return Err(DlssSubmissionError::NullResource);
+        }
+        // Streamline reads three independent inputs and writes a dedicated
+        // output. Aliasing any of these resources can create read/write hazards
+        // or silently overwrite source data, so reject it before crossing FFI.
+        let resources = [
+            self.color as usize,
+            self.depth as usize,
+            self.motion_vectors as usize,
+            self.output as usize,
+        ];
+        for index in 0..resources.len() {
+            if resources[index + 1..].contains(&resources[index]) {
+                return Err(DlssSubmissionError::AliasedResources);
+            }
+        }
+        if resources.contains(&(self.command_list as usize)) {
+            return Err(DlssSubmissionError::AliasedResources);
         }
         const MAX_TEXTURE_DIMENSION: u32 = 16_384;
         if self.render_width == 0 || self.render_height == 0
@@ -711,7 +729,7 @@ mod dlss_submission_validation_tests {
     use std::ptr::NonNull;
 
     fn valid_submission() -> DlssFrameSubmission {
-        let resource = NonNull::<c_void>::dangling().as_ptr();
+        let resource = |address| NonNull::<c_void>::new(address as *mut c_void).unwrap().as_ptr();
         let identity = [
             [1.0, 0.0, 0.0, 0.0],
             [0.0, 1.0, 0.0, 0.0],
@@ -722,14 +740,14 @@ mod dlss_submission_validation_tests {
             frame_index: 7,
             mode: Quality::Quality,
             hdr: false,
-            command_list: resource,
-            color: resource,
+            command_list: resource(1),
+            color: resource(2),
             color_state: 0,
-            depth: resource,
+            depth: resource(3),
             depth_state: 0,
-            motion_vectors: resource,
+            motion_vectors: resource(4),
             motion_vectors_state: 0,
-            output: resource,
+            output: resource(5),
             output_state: 0,
             render_width: 1280,
             render_height: 720,
@@ -766,6 +784,24 @@ mod dlss_submission_validation_tests {
     #[test]
     fn accepts_complete_same_frame_submission_metadata() {
         assert_eq!(valid_submission().validate(), Ok(()));
+    }
+
+    #[test]
+    fn rejects_aliased_input_and_output_resources() {
+        let mut submission = valid_submission();
+        submission.depth = submission.color;
+        assert_eq!(submission.validate(), Err(DlssSubmissionError::AliasedResources));
+
+        submission = valid_submission();
+        submission.output = submission.motion_vectors;
+        assert_eq!(submission.validate(), Err(DlssSubmissionError::AliasedResources));
+    }
+
+    #[test]
+    fn rejects_resource_pointer_aliasing_the_command_list() {
+        let mut submission = valid_submission();
+        submission.output = submission.command_list;
+        assert_eq!(submission.validate(), Err(DlssSubmissionError::AliasedResources));
     }
 
     #[test]
