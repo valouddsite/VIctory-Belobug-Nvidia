@@ -986,7 +986,7 @@ pub(crate) fn consume_present_depth_candidate(
         candidate.depth_view_dimension,
     );
     if let Some(motion_vectors) = candidate.motion_vectors.as_ref() {
-        let motion_desc = unsafe { motion_vectors.texture.GetDesc() };
+        let motion_desc = unsafe { motion_vectors.texture.texture.GetDesc() };
         let motion_status = validate_motion_vector_resource_shape(
             info(color_desc),
             info(motion_desc),
