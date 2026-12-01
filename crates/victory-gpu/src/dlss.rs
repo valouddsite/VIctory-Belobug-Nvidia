@@ -2378,6 +2378,40 @@ pub struct TemporalJitter {
     pub y_pixels: f32,
 }
 
+/// Projection-space form of a sub-pixel jitter sample.
+///
+/// Coordinates use the conventional D3D viewport orientation: +X points right
+/// and +Y points up, while render-pixel Y increases downward. This helper
+/// converts units only; the renderer must still apply the offset to its actual
+/// camera projection and provide the matching pixel-space values to Streamline.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TemporalJitterNdc {
+    pub x: f32,
+    pub y: f32,
+}
+
+/// Convert a render-pixel jitter sample into normalized device-coordinate
+/// offsets for a D3D-style viewport. Returns None for zero extents, non-finite
+/// values, or offsets outside the supported half-pixel interval.
+pub fn temporal_jitter_to_ndc(
+    jitter: TemporalJitter,
+    render_width: u32,
+    render_height: u32,
+) -> Option<TemporalJitterNdc> {
+    if render_width == 0 || render_height == 0
+        || !jitter.x_pixels.is_finite()
+        || !jitter.y_pixels.is_finite()
+        || !(-0.5..0.5).contains(&jitter.x_pixels)
+        || !(-0.5..0.5).contains(&jitter.y_pixels)
+    {
+        return None;
+    }
+    Some(TemporalJitterNdc {
+        x: 2.0 * jitter.x_pixels / render_width as f32,
+        y: -2.0 * jitter.y_pixels / render_height as f32,
+    })
+}
+
 fn halton(index: u64, base: u64) -> f64 {
     let mut index = index;
     let mut fraction = 1.0;
@@ -2695,3 +2729,36 @@ mod request_config_tests {
         assert!(!config.invalid_quality);
     }
 }
+
+#[cfg(test)]
+mod temporal_jitter_conversion_tests {
+    use super::{temporal_jitter_to_ndc, TemporalJitter};
+
+    #[test]
+    fn converts_pixel_jitter_to_d3d_viewport_ndc() {
+        let ndc = temporal_jitter_to_ndc(
+            TemporalJitter { x_pixels: 0.25, y_pixels: -0.25 },
+            1920,
+            1080,
+        ).unwrap();
+        assert!((ndc.x - (0.5 / 1920.0)).abs() < 1.0e-8);
+        assert!((ndc.y - (0.5 / 1080.0)).abs() < 1.0e-8);
+    }
+
+    #[test]
+    fn rejects_invalid_extent_and_non_finite_or_out_of_range_jitter() {
+        let valid = TemporalJitter { x_pixels: 0.0, y_pixels: 0.0 };
+        assert!(temporal_jitter_to_ndc(valid, 0, 1080).is_none());
+        assert!(temporal_jitter_to_ndc(valid, 1920, 0).is_none());
+        assert!(temporal_jitter_to_ndc(
+            TemporalJitter { x_pixels: f32::NAN, y_pixels: 0.0 }, 1920, 1080
+        ).is_none());
+        assert!(temporal_jitter_to_ndc(
+            TemporalJitter { x_pixels: 0.5, y_pixels: 0.0 }, 1920, 1080
+        ).is_none());
+        assert!(temporal_jitter_to_ndc(
+            TemporalJitter { x_pixels: 0.0, y_pixels: -0.5 }, 1920, 1080
+        ).is_none());
+    }
+}
+
