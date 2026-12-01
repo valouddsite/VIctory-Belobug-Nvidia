@@ -96,7 +96,11 @@ The Windows CI now includes a dedicated job that checks out the official NVIDIA 
 
 Only the SDK source headers are used for this compile/test job. Streamline runtime DLLs and DLSS plugins are not packaged or deployed by CI.
 
-**Latest code verification — 2026-11-30, commit `3c350a38`:**
+**Latest code verification — 2026-12-01, branch `a-publier`, validated through draft PR #67 (no merge):**
+- [CI run 46599951969](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46599951969): all jobs passed — Clippy (including diagnostics), default and diagnostics workspace tests, launcher validation, and the SDK-enabled Streamline 2.14.16 bridge compile/test. The SDK-enabled `victory-gpu` suite reported **552 passed, 34 ignored and 0 failed**; the new motion-vector format regression test passed in both default and diagnostics runs.
+- The default workspace suite reported **503 passed, 34 ignored and 0 failed**. No source or documentation test failures remained.
+
+**Previous Windows package verification — 2026-11-30:**
 - [CI run 46492101614](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46492101614): all jobs passed — Clippy (including diagnostics), default and diagnostics workspace tests, launcher validation, and the SDK-enabled Streamline 2.14.16 bridge compile/test. The SDK-enabled `victory-gpu` suite reported **551 passed, 34 ignored and 0 failed**.
 - [Windows test package run 46492101631](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46492101631): passed, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and upload. Artifact: `VIctory-RTX5060-Windows-x64` (8,179,473 bytes).
 - Added regression coverage proving that changing the final output extent invalidates temporal history even when the internal render extent is unchanged, and that zero output dimensions are rejected without advancing history.
