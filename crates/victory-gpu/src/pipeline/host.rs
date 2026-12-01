@@ -428,6 +428,7 @@ fn trace_dlss_pixel_exports(shaders: &[Arc<Shader>]) {
         let Some(programs) = shader.programs() else {
             tracing::debug!(
                 target: "victory_gpu::dlss_mrt",
+                frame = crate::queue::upcoming_frame(),
                 shader_hash = %shader.hash,
                 "pixel shader has no decoded native MRT export metadata"
             );
@@ -437,6 +438,7 @@ fn trace_dlss_pixel_exports(shaders: &[Arc<Shader>]) {
             if let Some(mask) = program.pixel_shader_export_mask() {
                 tracing::info!(
                     target: "victory_gpu::dlss_mrt",
+                    frame = crate::queue::upcoming_frame(),
                     shader_hash = %shader.hash,
                     export_mask = format_args!("{mask:#04x}"),
                     "DLSS MRT discovery: native pixel shader declares these MRT export slots; semantic meaning is not inferred"

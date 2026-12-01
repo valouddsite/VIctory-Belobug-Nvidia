@@ -1175,21 +1175,32 @@ impl State {
                     u32::from(resource_desc.DepthOrArraySize),
                     resource_desc.Flags.0 as u32,
                 ];
-                static SEEN: std::sync::OnceLock<std::sync::Mutex<Vec<[u32; 10]>>> =
-                    std::sync::OnceLock::new();
+                // Include resource identity in the bounded deduplication key:
+                // two textures can share a descriptor signature but belong to
+                // different render passes and must remain distinguishable.
+                let guest_resource_id = record.resource as usize;
+                let host_resource_id = texture.as_raw() as usize;
+                let recording_list_id = list as *const HostList as usize;
+                static SEEN: std::sync::OnceLock<
+                    std::sync::Mutex<Vec<(usize, usize, [u32; 10])>>,
+                > = std::sync::OnceLock::new();
                 let mut seen = SEEN
                     .get_or_init(|| std::sync::Mutex::new(Vec::new()))
                     .lock()
                     .unwrap_or_else(|error| error.into_inner());
-                let first_seen = !seen.contains(&signature) && seen.len() < 128;
+                let identity = (guest_resource_id, host_resource_id, signature);
+                let first_seen = !seen.contains(&identity) && seen.len() < 512;
                 if first_seen {
-                    seen.push(signature);
+                    seen.push(identity);
                 }
                 drop(seen);
                 if first_seen {
                     tracing::info!(
                         target: "victory_gpu::dlss_mrt",
                         frame = crate::queue::upcoming_frame(),
+                        guest_resource_id,
+                        host_resource_id,
+                        recording_list_id,
                         rtv_slot = signature[0],
                         view_format = signature[1],
                         view_dimension = signature[2],
@@ -1217,6 +1228,9 @@ impl State {
                     tracing::info!(
                         target: "victory_gpu::dlss_mrt",
                         frame = crate::queue::upcoming_frame(),
+                        guest_resource_id,
+                        host_resource_id,
+                        recording_list_id,
                         rtv_slot = signature[0],
                         view_format = signature[1],
                         resource_dimension = signature[4],
