@@ -927,7 +927,7 @@ pub(crate) fn consume_present_depth_candidate(
     use windows::core::Interface;
 
     let candidates = PRESENT_DEPTH_CANDIDATES.get()?;
-    let candidate = candidates
+    let mut candidate = candidates
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .consume_completed(frame, color_resource, finished_submission)?;
