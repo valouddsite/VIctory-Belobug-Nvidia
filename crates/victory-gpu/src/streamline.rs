@@ -204,12 +204,117 @@ static DLSS_SUPPORTED: AtomicBool = AtomicBool::new(false);
 #[cfg(all(windows, victory_streamline_sdk))]
 static CONTRACT: Mutex<StreamlineStartupContract> = Mutex::new(StreamlineStartupContract::new());
 
+
+/// All GPU resources and camera constants for one exact guest frame.
+/// Matrix values are row-major, matching the pinned Streamline 2.14.16 ABI.
+#[derive(Debug, Clone, Copy)]
+pub struct DlssFrameSubmission {
+    pub frame_index: u64,
+    pub mode: crate::dlss::Quality,
+    pub hdr: bool,
+    pub command_list: *mut std::ffi::c_void,
+    pub color: *mut std::ffi::c_void,
+    pub color_state: u32,
+    pub depth: *mut std::ffi::c_void,
+    pub depth_state: u32,
+    pub motion_vectors: *mut std::ffi::c_void,
+    pub motion_vectors_state: u32,
+    pub output: *mut std::ffi::c_void,
+    pub output_state: u32,
+    pub render_width: u32,
+    pub render_height: u32,
+    pub output_width: u32,
+    pub output_height: u32,
+    pub camera_view_to_clip: [[f32; 4]; 4],
+    pub clip_to_camera_view: [[f32; 4]; 4],
+    pub clip_to_prev_clip: [[f32; 4]; 4],
+    pub prev_clip_to_clip: [[f32; 4]; 4],
+    pub jitter_pixels: [f32; 2],
+    pub motion_vector_scale: [f32; 2],
+    pub camera_position: [f32; 3],
+    pub camera_up: [f32; 3],
+    pub camera_right: [f32; 3],
+    pub camera_forward: [f32; 3],
+    pub camera_near: f32,
+    pub camera_far: f32,
+    pub camera_fov_radians: f32,
+    pub camera_aspect_ratio: f32,
+    pub depth_inverted: bool,
+    pub camera_motion_included: bool,
+    pub motion_vectors_3d: bool,
+    pub reset_history: bool,
+    pub orthographic: bool,
+    pub motion_vectors_dilated: bool,
+    pub motion_vectors_jittered: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DlssSubmissionError {
+    StreamlineUnavailable,
+    InvalidFrameIndex,
+    NullResource,
+    InvalidExtent,
+    InvalidCameraMetadata,
+    Streamline(i32),
+}
+
+impl DlssFrameSubmission {
+    fn validate(&self) -> Result<(), DlssSubmissionError> {
+        if self.frame_index > u64::from(u32::MAX) {
+            return Err(DlssSubmissionError::InvalidFrameIndex);
+        }
+        if self.command_list.is_null() || self.color.is_null() || self.depth.is_null()
+            || self.motion_vectors.is_null() || self.output.is_null() {
+            return Err(DlssSubmissionError::NullResource);
+        }
+        if self.render_width == 0 || self.render_height == 0
+            || self.output_width <= self.render_width || self.output_height <= self.render_height {
+            return Err(DlssSubmissionError::InvalidExtent);
+        }
+        let matrices = [
+            &self.camera_view_to_clip, &self.clip_to_camera_view,
+            &self.clip_to_prev_clip, &self.prev_clip_to_clip,
+        ];
+        if matrices.iter().any(|m| m.iter().flatten().any(|v| !v.is_finite()))
+            || self.jitter_pixels.iter().any(|v| !v.is_finite() || !(-0.5..0.5).contains(v))
+            || self.motion_vector_scale.iter().any(|v| !v.is_finite() || *v == 0.0)
+            || self.camera_position.iter().chain(self.camera_up.iter())
+                .chain(self.camera_right.iter()).chain(self.camera_forward.iter())
+                .any(|v| !v.is_finite())
+            || !self.camera_near.is_finite() || !self.camera_far.is_finite()
+            || !self.camera_fov_radians.is_finite() || !self.camera_aspect_ratio.is_finite()
+            || self.camera_near <= 0.0 || self.camera_far <= self.camera_near
+            || self.camera_fov_radians <= 0.0 || self.camera_fov_radians >= std::f32::consts::PI
+            || self.camera_aspect_ratio <= 0.0 {
+            return Err(DlssSubmissionError::InvalidCameraMetadata);
+        }
+        Ok(())
+    }
+}
+
 #[cfg(all(windows, victory_streamline_sdk))]
 unsafe extern "C" {
     fn victory_streamline_init(plugin_dir: *const u16) -> i32;
     fn victory_streamline_check_dlss(luid: *const u8, luid_size: u32) -> i32;
     fn victory_streamline_set_device(device: *mut std::ffi::c_void) -> i32;
     fn victory_streamline_shutdown() -> i32;
+    fn victory_streamline_evaluate_dlss(
+        frame_index: u32, mode: i32, hdr: i32, command_list: *mut std::ffi::c_void,
+        color: *mut std::ffi::c_void, color_state: u32,
+        depth: *mut std::ffi::c_void, depth_state: u32,
+        motion: *mut std::ffi::c_void, motion_state: u32,
+        output: *mut std::ffi::c_void, output_state: u32,
+        render_width: u32, render_height: u32, output_width: u32, output_height: u32,
+        camera_view_to_clip: *const f32, clip_to_camera_view: *const f32,
+        clip_to_prev_clip: *const f32, prev_clip_to_clip: *const f32,
+        jitter_x: f32, jitter_y: f32, mvec_scale_x: f32, mvec_scale_y: f32,
+        camera_position: *const f32, camera_up: *const f32,
+        camera_right: *const f32, camera_forward: *const f32,
+        camera_near: f32, camera_far: f32, camera_fov: f32, camera_aspect: f32,
+        depth_inverted: i32, camera_motion_included: i32, motion_vectors_3d: i32,
+        reset_history: i32, orthographic: i32, motion_vectors_dilated: i32,
+        motion_vectors_jittered: i32,
+    ) -> i32;
     fn victory_streamline_dlss_optimal_settings(
         mode: i32, output_width: u32, output_height: u32, hdr: i32,
         render_width: *mut u32, render_height: *mut u32,
@@ -263,6 +368,63 @@ fn initialize_native() -> bool {
 fn initialize_native() -> bool {
     tracing::debug!("DLSS: native Streamline bridge is not built (set VICTORY_STREAMLINE_SDK_DIR when building on Windows); using the normal renderer");
     false
+}
+
+/// Submit one fully-described frame to Streamline DLSS SR.
+///
+/// # Safety
+/// Every native pointer must identify a live D3D12 object of the documented
+/// type, owned by the device bound to Streamline. The command list must be
+/// recording on that device, all source contents must be complete before the
+/// tagged commands, and the caller must restore/re-establish command-list state
+/// after Streamline evaluation before recording further dependent work.
+/// Matrices, resource states, motion-vector conventions and camera metadata
+/// must come from this same guest frame; guessed values are not accepted.
+pub unsafe fn evaluate_dlss_frame(
+    submission: &DlssFrameSubmission,
+) -> Result<(), DlssSubmissionError> {
+    submission.validate()?;
+    #[cfg(all(windows, victory_streamline_sdk))]
+    {
+        if !INITIALIZED.load(Ordering::Acquire) || !DLSS_SUPPORTED.load(Ordering::Acquire) {
+            return Err(DlssSubmissionError::StreamlineUnavailable);
+        }
+        let flatten = |m: &[[f32; 4]; 4]| m.as_ptr().cast::<f32>();
+        let mode = quality_mode_code(submission.mode);
+        // SAFETY: upheld by the caller contract; all pointers refer to live
+        // resources or fixed-size arrays for the duration of this call.
+        let result = unsafe {
+            victory_streamline_evaluate_dlss(
+                submission.frame_index as u32, mode, submission.hdr as i32,
+                submission.command_list,
+                submission.color, submission.color_state,
+                submission.depth, submission.depth_state,
+                submission.motion_vectors, submission.motion_vectors_state,
+                submission.output, submission.output_state,
+                submission.render_width, submission.render_height,
+                submission.output_width, submission.output_height,
+                flatten(&submission.camera_view_to_clip),
+                flatten(&submission.clip_to_camera_view),
+                flatten(&submission.clip_to_prev_clip),
+                flatten(&submission.prev_clip_to_clip),
+                submission.jitter_pixels[0], submission.jitter_pixels[1],
+                submission.motion_vector_scale[0], submission.motion_vector_scale[1],
+                submission.camera_position.as_ptr(), submission.camera_up.as_ptr(),
+                submission.camera_right.as_ptr(), submission.camera_forward.as_ptr(),
+                submission.camera_near, submission.camera_far,
+                submission.camera_fov_radians, submission.camera_aspect_ratio,
+                submission.depth_inverted as i32, submission.camera_motion_included as i32,
+                submission.motion_vectors_3d as i32, submission.reset_history as i32,
+                submission.orthographic as i32, submission.motion_vectors_dilated as i32,
+                submission.motion_vectors_jittered as i32,
+            )
+        };
+        if result == 0 { Ok(()) } else { Err(DlssSubmissionError::Streamline(result)) }
+    }
+    #[cfg(not(all(windows, victory_streamline_sdk)))]
+    {
+        Err(DlssSubmissionError::StreamlineUnavailable)
+    }
 }
 
 /// Initialize Streamline before the first DXGI/D3D12 API call.

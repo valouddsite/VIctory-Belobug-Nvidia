@@ -26,6 +26,14 @@ CheckFn g_check = nullptr;
 SetDeviceFn g_set_device = nullptr;
 ShutdownFn g_shutdown = nullptr;
 GetFeatureFunctionFn g_get_feature_function = nullptr;
+using GetNewFrameTokenFn = sl::Result (*)(sl::FrameToken*&, const uint32_t*);
+using SetTagForFrameFn = sl::Result (*)(const sl::FrameToken&, const sl::ViewportHandle&, const sl::ResourceTag*, uint32_t, sl::CommandBuffer*);
+using SetConstantsFn = sl::Result (*)(const sl::Constants&, const sl::FrameToken&, const sl::ViewportHandle&);
+using EvaluateFeatureFn = sl::Result (*)(sl::Feature, const sl::FrameToken&, const sl::BaseStructure**, uint32_t, sl::CommandBuffer*);
+GetNewFrameTokenFn g_get_new_frame_token = nullptr;
+SetTagForFrameFn g_set_tag_for_frame = nullptr;
+SetConstantsFn g_set_constants = nullptr;
+EvaluateFeatureFn g_evaluate_feature = nullptr;
 using SetDlssOptionsFn = sl::Result (*)(const sl::ViewportHandle&, const sl::DLSSOptions&);
 SetDlssOptionsFn g_set_dlss_options = nullptr;
 std::mutex g_dlss_api_mutex;
@@ -82,6 +90,10 @@ T load_export(HMODULE module, const char* name) {
 void unload_interposer() noexcept {
     g_set_dlss_options = nullptr;
     g_get_feature_function = nullptr;
+    g_get_new_frame_token = nullptr;
+    g_set_tag_for_frame = nullptr;
+    g_set_constants = nullptr;
+    g_evaluate_feature = nullptr;
     g_shutdown = nullptr;
     g_set_device = nullptr;
     g_check = nullptr;
@@ -117,7 +129,12 @@ extern "C" int32_t victory_streamline_init(const wchar_t* plugin_dir) {
     g_set_device = load_export<SetDeviceFn>(g_module, "slSetD3DDevice");
     g_shutdown = load_export<ShutdownFn>(g_module, "slShutdown");
     g_get_feature_function = load_export<GetFeatureFunctionFn>(g_module, "slGetFeatureFunction");
-    if (!g_init || !g_check || !g_set_device || !g_shutdown || !g_get_feature_function) {
+    g_get_new_frame_token = load_export<GetNewFrameTokenFn>(g_module, "slGetNewFrameToken");
+    g_set_tag_for_frame = load_export<SetTagForFrameFn>(g_module, "slSetTagForFrame");
+    g_set_constants = load_export<SetConstantsFn>(g_module, "slSetConstants");
+    g_evaluate_feature = load_export<EvaluateFeatureFn>(g_module, "slEvaluateFeature");
+    if (!g_init || !g_check || !g_set_device || !g_shutdown || !g_get_feature_function ||
+        !g_get_new_frame_token || !g_set_tag_for_frame || !g_set_constants || !g_evaluate_feature) {
         unload_interposer();
         return -10005;
     }
@@ -227,6 +244,118 @@ extern "C" int32_t victory_streamline_dlss_optimal_settings(
     *max_height = settings.renderHeightMax;
     return 0;
 }
+
+/// Frame-scoped DLSS SR submission. All resources, states, matrices and camera
+/// values must describe the same completed guest frame.
+extern "C" int32_t victory_streamline_evaluate_dlss(
+    uint32_t frame_index, int32_t mode, int32_t hdr,
+    void* command_list,
+    void* color_native, uint32_t color_state,
+    void* depth_native, uint32_t depth_state,
+    void* motion_native, uint32_t motion_state,
+    void* output_native, uint32_t output_state,
+    uint32_t render_width, uint32_t render_height,
+    uint32_t output_width, uint32_t output_height,
+    const float* camera_view_to_clip,
+    const float* clip_to_camera_view,
+    const float* clip_to_prev_clip,
+    const float* prev_clip_to_clip,
+    float jitter_x, float jitter_y,
+    float mvec_scale_x, float mvec_scale_y,
+    const float* camera_position,
+    const float* camera_up,
+    const float* camera_right,
+    const float* camera_forward,
+    float camera_near, float camera_far, float camera_fov, float camera_aspect,
+    int32_t depth_inverted, int32_t camera_motion_included,
+    int32_t motion_vectors_3d, int32_t reset_history,
+    int32_t orthographic, int32_t motion_vectors_dilated,
+    int32_t motion_vectors_jittered) {
+    if (!g_module || !g_get_new_frame_token || !g_set_tag_for_frame ||
+        !g_set_constants || !g_evaluate_feature || !g_get_feature_function ||
+        !command_list || !color_native || !depth_native || !motion_native || !output_native ||
+        !camera_view_to_clip || !clip_to_camera_view || !clip_to_prev_clip ||
+        !prev_clip_to_clip || !camera_position || !camera_up || !camera_right || !camera_forward ||
+        render_width == 0 || render_height == 0 || output_width <= render_width ||
+        output_height <= render_height || hdr < 0 || hdr > 1 || mode < 0 || mode > 3) {
+        return -10020;
+    }
+
+    std::lock_guard<std::mutex> lock(g_dlss_api_mutex);
+    sl::FrameToken* frame = nullptr;
+    const sl::Result token_result = g_get_new_frame_token(frame, &frame_index);
+    if (token_result != sl::Result::eOk || !frame) return static_cast<int32_t>(token_result);
+
+    void* raw_set_options = nullptr;
+    const sl::Result option_lookup = g_get_feature_function(
+        sl::kFeatureDLSS, "slDLSSSetOptions", raw_set_options);
+    if (option_lookup != sl::Result::eOk || !raw_set_options) return static_cast<int32_t>(option_lookup);
+    auto set_options = reinterpret_cast<SetDlssOptionsFn>(raw_set_options);
+    sl::DLSSOptions options{};
+    switch (mode) {
+        case 0: options.mode = sl::DLSSMode::eMaxQuality; break;
+        case 1: options.mode = sl::DLSSMode::eBalanced; break;
+        case 2: options.mode = sl::DLSSMode::eMaxPerformance; break;
+        case 3: options.mode = sl::DLSSMode::eUltraPerformance; break;
+    }
+    options.outputWidth = output_width;
+    options.outputHeight = output_height;
+    options.colorBuffersHDR = hdr ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+    options.useAutoExposure = sl::Boolean::eTrue;
+    const sl::ViewportHandle viewport{0};
+    const sl::Result option_result = set_options(viewport, options);
+    if (option_result != sl::Result::eOk) return static_cast<int32_t>(option_result);
+
+    sl::Constants constants{};
+    const auto copy_matrix = [](sl::float4x4& dst, const float* src) {
+        for (uint32_t row = 0; row < 4; ++row) {
+            dst[row] = sl::float4(src[row * 4], src[row * 4 + 1], src[row * 4 + 2], src[row * 4 + 3]);
+        }
+    };
+    copy_matrix(constants.cameraViewToClip, camera_view_to_clip);
+    copy_matrix(constants.clipToCameraView, clip_to_camera_view);
+    copy_matrix(constants.clipToPrevClip, clip_to_prev_clip);
+    copy_matrix(constants.prevClipToClip, prev_clip_to_clip);
+    constants.jitterOffset = sl::float2(jitter_x, jitter_y);
+    constants.mvecScale = sl::float2(mvec_scale_x, mvec_scale_y);
+    constants.cameraPos = sl::float3(camera_position[0], camera_position[1], camera_position[2]);
+    constants.cameraUp = sl::float3(camera_up[0], camera_up[1], camera_up[2]);
+    constants.cameraRight = sl::float3(camera_right[0], camera_right[1], camera_right[2]);
+    constants.cameraFwd = sl::float3(camera_forward[0], camera_forward[1], camera_forward[2]);
+    constants.cameraNear = camera_near;
+    constants.cameraFar = camera_far;
+    constants.cameraFOV = camera_fov;
+    constants.cameraAspectRatio = camera_aspect;
+    constants.depthInverted = depth_inverted ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+    constants.cameraMotionIncluded = camera_motion_included ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+    constants.motionVectors3D = motion_vectors_3d ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+    constants.reset = reset_history ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+    constants.orthographicProjection = orthographic ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+    constants.motionVectorsDilated = motion_vectors_dilated ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+    constants.motionVectorsJittered = motion_vectors_jittered ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+    const sl::Result constants_result = g_set_constants(constants, *frame, viewport);
+    if (constants_result != sl::Result::eOk) return static_cast<int32_t>(constants_result);
+
+    sl::Resource color(sl::ResourceType::eTex2d, color_native, color_state);
+    sl::Resource depth(sl::ResourceType::eTex2d, depth_native, depth_state);
+    sl::Resource motion(sl::ResourceType::eTex2d, motion_native, motion_state);
+    sl::Resource output(sl::ResourceType::eTex2d, output_native, output_state);
+    const sl::Extent render_extent{0, 0, render_width, render_height};
+    const sl::Extent output_extent{0, 0, output_width, output_height};
+    sl::ResourceTag tags[] = {
+        sl::ResourceTag{&color, sl::kBufferTypeScalingInputColor, sl::ResourceLifecycle::eOnlyValidNow, &render_extent},
+        sl::ResourceTag{&depth, sl::kBufferTypeDepth, sl::ResourceLifecycle::eOnlyValidNow, &render_extent},
+        sl::ResourceTag{&motion, sl::kBufferTypeMotionVectors, sl::ResourceLifecycle::eOnlyValidNow, &render_extent},
+        sl::ResourceTag{&output, sl::kBufferTypeScalingOutputColor, sl::ResourceLifecycle::eOnlyValidNow, &output_extent},
+    };
+    auto* cmd = reinterpret_cast<sl::CommandBuffer*>(command_list);
+    const sl::Result tag_result = g_set_tag_for_frame(*frame, viewport, tags, 4, cmd);
+    if (tag_result != sl::Result::eOk) return static_cast<int32_t>(tag_result);
+
+    const sl::BaseStructure* inputs[] = {&viewport};
+    return static_cast<int32_t>(g_evaluate_feature(sl::kFeatureDLSS, *frame, inputs, 1, cmd));
+}
+
 extern "C" int32_t victory_streamline_shutdown() {
     if (!g_shutdown) return -10008;
     std::lock_guard<std::mutex> lock(g_dlss_api_mutex);

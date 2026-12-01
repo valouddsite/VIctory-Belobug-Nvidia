@@ -296,3 +296,17 @@ For each captured `R16G16_FLOAT` or `R32G32_FLOAT` target, the log reports raw c
 A format match and finite float2 values do not prove motion-vector semantics. A mostly-zero target may be a mask, unused MRT, or a motion-vector buffer in a static frame. Direction and units must be established by comparing the same resource over adjacent frames with known camera/object motion. Do not tag or submit the candidate to Streamline until its encoding, sign convention, scale, jitter inclusion and frame correspondence are verified. This is diagnostic readback only and does not activate DLSS.
 
 The statistics helper has CPU unit tests for raw R32G32_FLOAT decoding, R16G16_FLOAT decoding, non-finite values and invalid row pitch.
+
+
+## Streamline 2.14.16 frame-submission bridge (API plumbing)
+
+The optional native bridge now resolves the official frame-token and evaluation exports and contains a single frame-scoped DLSS SR submission path:
+- obtain a frame token using the host frame index;
+- set the output mode and extent for the same viewport;
+- submit common constants (row-major view/clip transforms, pixel jitter, motion-vector scale, camera basis and clip parameters);
+- tag render color, depth, motion vectors and final-resolution output together with their exact extents and D3D12 states using the frame-based tagging API;
+- invoke the DLSS feature evaluation on the supplied D3D12 command list.
+
+The Rust boundary rejects null native objects, invalid dimensions, frame indices outside the SDK token range, non-finite matrices/camera values, invalid clip planes/FOV/aspect, zero motion-vector scales and jitter outside the half-pixel interval. The caller contract also requires all resources and metadata to belong to the same completed guest frame.
+
+**Important:** this is compiled API plumbing, not a live game integration. The presentation path does not call it because the title's true motion-vector semantics/camera matrices are not yet established and the host has not yet implemented a complete post-evaluation D3D12 state restoration path. Streamline's programming guide requires the host to restore or re-establish command-list state after feature evaluation; tagged resources must carry accurate states and their generating GPU work must precede tag/evaluate commands. Until those requirements are met, the ordinary presenter remains in use and DLSS is not reported active.
