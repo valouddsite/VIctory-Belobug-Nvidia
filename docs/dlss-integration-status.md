@@ -30,11 +30,13 @@
 
 ## Latest completed CI validation
 
-[Workflow run 46662102382](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46662102382) completed on 2026-12-01 with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 native-bridge compile, default workspace tests, Clippy (including diagnostics), diagnostics workspace tests and aggregate check. Every job is terminal with `success`.
+The latest code-bearing revision checked here is commit `f77aa587212e733d1f63b7910a18e9d295ddee8f` on branch `a-publier`.
 
-The matching [Windows package run 46662102319](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46662102319) also completed successfully, including workspace tests, optimized Windows x64 executable build, D3D12 Agility SDK retrieval and package assembly/upload. These checks validate source/build/package paths; they do not demonstrate runtime DLL loading, a real `slEvaluateFeature` call, DLSS output presentation or operation on physical RTX 5060 hardware.
+[CI run 46663183180](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46663183180) completed on 2026-12-01 with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 native-bridge compile, default workspace tests, diagnostics workspace tests, Clippy (standard and diagnostics), and aggregate check. Every job is terminal with `success`.
 
-Validation PR [#71](https://github.com/valouddsite/VIctory-Belobug-Nvidia/pull/71) is closed as merged into the isolated `dlss-ci-validation-base` branch only. It did not target or modify `main`; the working branch remains `a-publier`.
+[Windows package run 46663183190](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46663183190) also completed successfully. All nine package steps passed, including workspace tests, optimized Windows x64 executable build, D3D12 Agility SDK retrieval, package assembly and artifact upload.
+
+These checks validate source/build/package paths only; they do not demonstrate runtime DLL loading, a real `slEvaluateFeature` call from the live renderer, DLSS output presentation or operation on physical RTX 5060 hardware. Subsequent commits in this documentation-only update do not change the validated code. The `main` branch was not modified.
 
 ## What exists today
 
