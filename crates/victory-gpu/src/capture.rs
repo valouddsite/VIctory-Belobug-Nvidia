@@ -462,6 +462,25 @@ fn dump_one(
             };
             tracing::info!(?resource, depths = ?most(depths), top_bytes = ?most(tops), "24-bit depth plane values (value, texels)");
         }
+        if matches!(f.Format.0 as u32, 16 | 34) {
+            if let Some(stats) = motion_vector_readback_stats(
+                f.Format.0 as u32, f.Width as usize, f.Height as usize, pitch, rows,
+            ) {
+                tracing::info!(
+                    frame, ?resource,
+                    width = stats.width, height = stats.height,
+                    finite_texels = stats.finite_texels,
+                    non_finite_texels = stats.non_finite_texels,
+                    min_x = stats.min_x, max_x = stats.max_x,
+                    min_y = stats.min_y, max_y = stats.max_y,
+                    mean_x = stats.mean_x, mean_y = stats.mean_y,
+                    mean_abs_x = stats.mean_abs_x, mean_abs_y = stats.mean_abs_y,
+                    near_zero_percent = stats.near_zero_percent,
+                    samples = ?stats.samples,
+                    "DLSS float2 target readback statistics (raw units; semantics not inferred)"
+                );
+            }
+        }
         if let Some(rgba) = to_rgba(f.Format.0 as u32, f.Width as usize, f.Height as usize, pitch, rows) {
             let name = format!(
                 "frame-{frame}-{i:02}-{resource:?}-{}x{}-f{}",
@@ -548,6 +567,120 @@ fn half(h: u16) -> f32 {
 
 /// A float packed in `bits` with a 5-bit exponent and `man` mantissa bits
 /// (the 11- and 10-bit floats of R11G11B10).
+/// Summary of raw two-channel floating-point candidate contents.
+/// Units, sign and motion-vector semantics are intentionally not inferred.
+#[derive(Debug, Clone, PartialEq)]
+struct MotionVectorReadbackStats {
+    width: usize,
+    height: usize,
+    finite_texels: usize,
+    non_finite_texels: usize,
+    min_x: f32,
+    max_x: f32,
+    min_y: f32,
+    max_y: f32,
+    mean_x: f64,
+    mean_y: f64,
+    mean_abs_x: f64,
+    mean_abs_y: f64,
+    near_zero_percent: f32,
+    samples: Vec<(usize, usize, f32, f32)>,
+}
+
+fn motion_vector_readback_stats(
+    format: u32, width: usize, height: usize, row_pitch: usize, rows: &[u8],
+) -> Option<MotionVectorReadbackStats> {
+    let (bytes_per_pixel, decode): (usize, Box<dyn Fn(&[u8]) -> (f32, f32)>) = match format {
+        34 => (4, Box::new(|p| (
+            half(u16::from_le_bytes([p[0], p[1]])),
+            half(u16::from_le_bytes([p[2], p[3]])),
+        ))),
+        16 => (8, Box::new(|p| (
+            f32::from_le_bytes(p[0..4].try_into().unwrap_or([0; 4])),
+            f32::from_le_bytes(p[4..8].try_into().unwrap_or([0; 4])),
+        ))),
+        _ => return None,
+    };
+    if width == 0 || height == 0 || row_pitch < width.checked_mul(bytes_per_pixel)? {
+        return None;
+    }
+    if rows.len() < row_pitch.checked_mul(height)? {
+        return None;
+    }
+    let mut finite_texels = 0usize;
+    let mut non_finite_texels = 0usize;
+    let (mut min_x, mut max_x, mut min_y, mut max_y) =
+        (f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY);
+    let (mut sum_x, mut sum_y, mut abs_x, mut abs_y) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+    let mut near_zero = 0usize;
+    let mut samples = Vec::new();
+    let sample_x = [0, width / 4, width / 2, width.saturating_mul(3) / 4, width - 1];
+    let sample_y = [0, height / 4, height / 2, height.saturating_mul(3) / 4, height - 1];
+    for y in 0..height {
+        let row = y.checked_mul(row_pitch)?;
+        for x in 0..width {
+            let start = row.checked_add(x.checked_mul(bytes_per_pixel)?)?;
+            let (vx, vy) = decode(rows.get(start..start.checked_add(bytes_per_pixel)?)?);
+            if !vx.is_finite() || !vy.is_finite() {
+                non_finite_texels += 1;
+                continue;
+            }
+            finite_texels += 1;
+            min_x = min_x.min(vx); max_x = max_x.max(vx);
+            min_y = min_y.min(vy); max_y = max_y.max(vy);
+            sum_x += f64::from(vx); sum_y += f64::from(vy);
+            abs_x += f64::from(vx.abs()); abs_y += f64::from(vy.abs());
+            if vx.abs() <= 0.01 && vy.abs() <= 0.01 { near_zero += 1; }
+            if sample_x.contains(&x) && sample_y.contains(&y) {
+                samples.push((x, y, vx, vy));
+            }
+        }
+    }
+    if finite_texels == 0 { return None; }
+    let n = finite_texels as f64;
+    Some(MotionVectorReadbackStats {
+        width, height, finite_texels, non_finite_texels,
+        min_x, max_x, min_y, max_y,
+        mean_x: sum_x / n, mean_y: sum_y / n,
+        mean_abs_x: abs_x / n, mean_abs_y: abs_y / n,
+        near_zero_percent: near_zero as f32 * 100.0 / finite_texels as f32,
+        samples,
+    })
+}
+
+#[cfg(test)]
+mod motion_vector_readback_stats_tests {
+    use super::motion_vector_readback_stats;
+
+    #[test]
+    fn reads_r32g32_float_values_without_rescaling() {
+        let mut bytes = Vec::new();
+        for (x, y) in [(1.5f32, -2.0f32), (0.0, 0.0)] {
+            bytes.extend(x.to_le_bytes()); bytes.extend(y.to_le_bytes());
+        }
+        let stats = motion_vector_readback_stats(16, 2, 1, 16, &bytes).unwrap();
+        assert_eq!(stats.finite_texels, 2);
+        assert_eq!(stats.non_finite_texels, 0);
+        assert_eq!((stats.min_x, stats.max_x), (0.0, 1.5));
+        assert_eq!((stats.min_y, stats.max_y), (-2.0, 0.0));
+        assert_eq!((stats.mean_abs_x, stats.mean_abs_y), (0.75, 1.0));
+        assert_eq!(stats.near_zero_percent, 50.0);
+    }
+
+    #[test]
+    fn decodes_half_float_and_counts_non_finite_texels() {
+        let mut bytes = Vec::new();
+        for (x, y) in [(0x3c00u16, 0xbc00u16), (0x7e00u16, 0x0000u16)] {
+            bytes.extend(x.to_le_bytes()); bytes.extend(y.to_le_bytes());
+        }
+        let stats = motion_vector_readback_stats(34, 2, 1, 8, &bytes).unwrap();
+        assert_eq!(stats.finite_texels, 1);
+        assert_eq!(stats.non_finite_texels, 1);
+        assert_eq!((stats.min_x, stats.max_y), (1.0, -1.0));
+        assert!(motion_vector_readback_stats(34, 2, 1, 7, &bytes).is_none());
+    }
+}
+
 fn small_float(bits: u32, man: u32) -> f32 {
     let (exp, m) = ((bits >> man) & 0x1f, (bits & ((1 << man) - 1)) as f32);
     match exp {

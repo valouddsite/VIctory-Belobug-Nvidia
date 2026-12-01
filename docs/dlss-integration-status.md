@@ -13,6 +13,7 @@
 | Temporal history reset detection | ACTIVE (CPU-side only) | Tracks render and final-output extents and invalidates history on either resize; connect it to the real frame loop and GPU history textures |
 | Exact presented color/depth capture | PARTIAL | Capture/identity/fence/descriptor checks and per-pair telemetry are active; establish authoritative cross-queue state ownership and record real barriers |
 | Motion-vector format validation | ACTIVE (CPU-side only) | Captures DXGI_FORMAT from resource descriptors and accepts only R16G16_FLOAT (34) or R32G32_FLOAT (16), as required by NVIDIA's DLSS SR input guide; does not discover or generate vectors |
+| Float2 candidate readback statistics | ACTIVE (diagnostics build only) | Reads raw R16G16_FLOAT/R32G32_FLOAT values for selected frames and reports channel ranges, means, non-finite/near-zero counts and sparse samples; game-specific units, sign, direction and actual motion-vector semantics still require controlled frame-to-frame comparison |
 | Motion vectors | NOT ACTIVE | Identify verified guest vectors or implement correct per-pixel vectors |
 | Pixel-to-NDC jitter conversion | ACTIVE (CPU-only) | Apply the converted jitter to the actual guest projection using the renderer's verified matrix convention |
 | Projection-matrix jitter application | NOT ACTIVE | Wire the per-frame offset into guest projection/constants and matching Streamline constants |
@@ -278,3 +279,20 @@ This confirms compile/test/package validation only. It does not initialize the N
 The first SDK-enabled run exposed a Windows-only Rust pointer type-inference error when passing the selected adapter LUID to the native bridge. It was corrected by using `std::ptr::from_ref(&luid).cast::<u8>()`; the subsequent SDK-enabled build and tests passed.
 
 This establishes compile-time API/header compatibility with the pinned SDK and automated software/build validation. It does not initialize the NVIDIA runtime, provide valid per-frame scene inputs, call `slEvaluateFeature`, present an upscaled output, or validate the result on an RTX 5060.
+
+
+## Float2 candidate readback for motion-vector investigation
+
+In a diagnostics build, enable target dumps and choose several adjacent frames while the camera and visible objects move:
+
+```powershell
+$env:VICTORY_DUMP_TARGETS = "1"
+$env:VICTORY_CAPTURE_FRAMES = "120,121,122,123"
+$env:VICTORY_CAPTURE = "$PWD\\victory-capture"
+```
+
+For each captured `R16G16_FLOAT` or `R32G32_FLOAT` target, the log reports raw channel extrema and means, mean absolute displacement, non-finite texel count, near-zero percentage and a sparse sample grid. The existing target PNG remains useful for spatial patterns; the numeric log preserves signed values.
+
+A format match and finite float2 values do not prove motion-vector semantics. A mostly-zero target may be a mask, unused MRT, or a motion-vector buffer in a static frame. Direction and units must be established by comparing the same resource over adjacent frames with known camera/object motion. Do not tag or submit the candidate to Streamline until its encoding, sign convention, scale, jitter inclusion and frame correspondence are verified. This is diagnostic readback only and does not activate DLSS.
+
+The statistics helper has CPU unit tests for raw R32G32_FLOAT decoding, R16G16_FLOAT decoding, non-finite values and invalid row pitch.

@@ -67,6 +67,9 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 
 **Current integration blocker:** the queue now validates and reports an exact, completed color/depth pair for the presented guest resource, but `Host::present_planes` still receives only the color texture and optional Series S overlay. The depth candidate is discovery telemetry only; it is not transitioned, tagged or supplied to Streamline. Per-pixel motion vectors, projection/jitter constants and previous-frame GPU history are still unavailable. Wiring `slSetTagForFrame` or `slEvaluateFeature` with guessed or incomplete inputs would be unsafe and remains disabled.
 
+**Float2 candidate readback diagnostics:** diagnostics builds can now report raw per-channel min/max, mean, mean absolute value, non-finite texel count, near-zero percentage and a sparse sample grid for selected `R16G16_FLOAT` and `R32G32_FLOAT` render targets. This helps investigate possible motion-vector contents without assuming their units, sign or direction. Compare the same resource across adjacent frames while moving the camera and a visible object before selecting Streamline constants. See [DLSS integration status](docs/dlss-integration-status.md) for the capture procedure.
+
+
 
 | Integration item | State | Meaning |
 |---|---|---|
