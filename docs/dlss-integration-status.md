@@ -313,3 +313,14 @@ The optional native bridge now resolves the official frame-token and evaluation 
 The Rust boundary rejects null native objects, invalid dimensions, frame indices outside the SDK token range, non-finite matrices/camera values, invalid clip planes/FOV/aspect, zero motion-vector scales and jitter outside the half-pixel interval. The caller contract also requires all resources and metadata to belong to the same completed guest frame.
 
 **Important:** this is compiled API plumbing, not a live game integration. The presentation path does not call it because the title's true motion-vector semantics/camera matrices are not yet established and the host has not yet implemented a complete post-evaluation D3D12 state restoration path. Streamline's programming guide requires the host to restore or re-establish command-list state after feature evaluation; tagged resources must carry accurate states and their generating GPU work must precede tag/evaluate commands. Until those requirements are met, the ordinary presenter remains in use and DLSS is not reported active.
+
+
+## Latest validation — 2026-12-01 (revision 7822bc3a928230869feebf2845c092518ee90495)
+
+The frame-submission validator now checks that all four supplied camera transforms are finite and invertible before the native Streamline call. A singular transform is rejected as InvalidCameraMetadata; regression coverage is provided by rejects_singular_camera_transforms in crates/victory-gpu/src/streamline.rs.
+
+[CI run 46669240816](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46669240816) completed successfully with **6/6 jobs successful**: default workspace tests, diagnostics workspace tests, Clippy (standard and diagnostics), Windows launcher validation, optional Streamline SDK 2.14.16 native bridge compile/test, and aggregate check.
+
+[Windows package run 46669240675](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46669240675) passed workspace tests. At the time of this documentation update, the optimized Windows executable build was still in progress; the package, Agility SDK retrieval and artifact upload are therefore **not yet validated**. Do not treat this run as a successful package build until it reaches a terminal success state.
+
+The code validation is not evidence of live DLSS operation. The renderer still lacks a verified same-frame color/depth/motion-vector set, proven motion-vector units and direction, game camera matrices and applied jitter, render-graph insertion, post-evaluation state restoration, and DLSS output presentation. These require real title captures and renderer integration; they must not be filled with guessed values. The physical RTX 5060 runtime check is also outstanding. The main branch remains untouched.
