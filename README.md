@@ -79,6 +79,7 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 | Exact presented color/depth capture | PARTIAL | Exact resource/frame/list/submission/fence matching and descriptor revalidation are active; unique-pair telemetry now reports descriptors and tracked states, but authoritative cross-queue state ownership and barriers remain missing |
 | Real scene color/depth/motion-vector inputs | NOT ACTIVE | No verified complete per-frame input set is delivered to Streamline |
 | Motion-vector semantics and generation | NOT ACTIVE | MRT traces/export masks are diagnostic only; vector units, direction and pixel data are not established |
+| Motion-vector DXGI format preflight | ACTIVE (CPU-only) | The evaluation gate accepts only NVIDIA-documented RG16_FLOAT (DXGI 34) or RG32_FLOAT (DXGI 16); it does not discover or generate actual vectors |
 | Projection jitter and previous-frame GPU history | NOT ACTIVE | CPU-side Halton/history planning exists, but projection and GPU history are not wired |
 | Internal render-resolution control | NOT ACTIVE | Optimal extents are logged only; guest rendering still uses its existing dimensions |
 | Dedicated DLSS output allocation | PARTIAL | A guarded D3D12 UAV texture allocator exists but is not connected to the render path |
@@ -115,6 +116,7 @@ The optional Streamline bridge and its configuration queries are useful integrat
 | DLSS Super Resolution | Not active; no DLSS output is claimed |
 | Depth resources | Guest draw state records render-target and DSV bindings; binding-time compatibility checks and exact color/depth candidate matching by guest resource identity and present frame are implemented; DLSS evaluation is not yet wired |
 | Motion vectors and jitter | CPU-side metadata contract validates extent, finite scale/jitter, explicit units/direction and previous-frame validity; renderer data is not wired |
+| Motion-vector format validation | The CPU-side evaluation gate now checks the actual DXGI resource format and rejects anything except RG16_FLOAT (34) or RG32_FLOAT (16), as required by NVIDIA's DLSS SR guide; this does not establish vector correctness or acquire a real motion-vector resource |
 | Temporal history lifecycle | CPU-side tracking now invalidates history on render-extent **or final-output-extent** changes, camera cuts, explicit resets and frame discontinuities; frame index/jitter planning remains CPU-only, while projection application, motion vectors and GPU history remain unwired |
 | DLSS evaluation preflight | CPU-side gate checks frame/jitter/history, compatible color/depth, matching 2D motion vectors, single-sample non-array inputs and resources that permit shader-resource views, distinct resources and completed-submission transition proposals; it does not issue barriers or call Streamline |
 | DLSS output allocation policy | Windows host now samples the live DXGI local-memory budget (`Budget - CurrentUsage`) before allocating, reuses an identical target, and refuses new allocation if the budget is unavailable or below the 25%-headroom estimate; driver residency and allocation can still fail |
