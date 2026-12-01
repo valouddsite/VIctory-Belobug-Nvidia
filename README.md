@@ -89,7 +89,7 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 | Internal render-resolution control | PARTIAL (planning only) | Streamline optimal extents and separate input/output contracts exist; guest color/depth targets are not recreated at the recommended render size |
 | Dedicated DLSS output allocation | PARTIAL | A guarded D3D12 UAV texture allocator exists but is not connected to the render path |
 | Streamline frame tokens and per-frame resource tagging | PARTIAL (native API only) | The SDK bridge implements frame-token/constants/tagging calls, but the live renderer supplies no verified per-frame resource set |
-| `slEvaluateFeature(kFeatureDLSS)` | NOT ACTIVE | No DLSS evaluation is issued |
+| `slEvaluateFeature(kFeatureDLSS)` | PARTIAL (native API only) | The pinned SDK bridge exposes frame-token, tagging and evaluation calls; the live renderer does not invoke them or consume an evaluated output |
 | DLSS output compositing/presentation | NOT ACTIVE | The original guest copy/composite path remains in use |
 | Safe fallback and truthful active-state reporting | ACTIVE | Requests that cannot run DLSS keep normal presentation; DLSS is not reported active |
 | Windows CI / unit tests | ACTIVE (software validation only) | Includes a dedicated compile/test job for the optional native bridge against pinned NVIDIA Streamline SDK 2.14.16 headers; does not prove runtime DLSS operation or RTX 5060 performance |
