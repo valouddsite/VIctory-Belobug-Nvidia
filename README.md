@@ -83,12 +83,12 @@ An inherited RTX 3090 report showed partial execution at approximately 0.53–0.
 | DLSS request and quality parsing | ACTIVE | Configuration is validated; this does not enable upscaling |
 | Exact presented color/depth capture | PARTIAL | Exact resource/frame/list/submission/fence matching and descriptor revalidation are active; unique-pair telemetry now reports descriptors and tracked states, but authoritative cross-queue state ownership and barriers remain missing |
 | Real scene color/depth/motion-vector inputs | NOT ACTIVE | No verified complete per-frame input set is delivered to Streamline |
-| Motion-vector semantics and generation | NOT ACTIVE | MRT traces/export masks are diagnostic only; vector units, direction and pixel data are not established |
+| Motion-vector semantics and generation | PARTIAL (diagnostics only) | Float2 candidate readback reports raw values; no game capture has yet proved units, sign, direction, jitter inclusion or per-pixel semantics |
 | Motion-vector DXGI format preflight | ACTIVE (CPU-only) | The evaluation gate accepts only NVIDIA-documented RG16_FLOAT (DXGI 34) or RG32_FLOAT (DXGI 16); it does not discover or generate actual vectors |
-| Projection jitter and previous-frame GPU history | NOT ACTIVE | CPU-side Halton/history planning exists, but projection and GPU history are not wired |
-| Internal render-resolution control | NOT ACTIVE | Optimal extents are logged only; guest rendering still uses its existing dimensions |
+| Projection jitter and temporal continuity | PARTIAL (CPU/API only) | Pixel-to-NDC conversion and reset metadata exist; the game projection is not jittered by the host and DLSS SR's internal accumulation is not connected to the live frame loop |
+| Internal render-resolution control | PARTIAL (planning only) | Streamline optimal extents and separate input/output contracts exist; guest color/depth targets are not recreated at the recommended render size |
 | Dedicated DLSS output allocation | PARTIAL | A guarded D3D12 UAV texture allocator exists but is not connected to the render path |
-| Streamline frame tokens and per-frame resource tagging | NOT ACTIVE | No active `slSetTagForFrame` input set is supplied |
+| Streamline frame tokens and per-frame resource tagging | PARTIAL (native API only) | The SDK bridge implements frame-token/constants/tagging calls, but the live renderer supplies no verified per-frame resource set |
 | `slEvaluateFeature(kFeatureDLSS)` | NOT ACTIVE | No DLSS evaluation is issued |
 | DLSS output compositing/presentation | NOT ACTIVE | The original guest copy/composite path remains in use |
 | Safe fallback and truthful active-state reporting | ACTIVE | Requests that cannot run DLSS keep normal presentation; DLSS is not reported active |
@@ -101,11 +101,11 @@ The Windows CI now includes a dedicated job that checks out the official NVIDIA 
 
 Only the SDK source headers are used for this compile/test job. Streamline runtime DLLs and DLSS plugins are not packaged or deployed by CI.
 
-**Latest code verification — 2026-12-01, branch `a-publier`, isolated validation PR #71:**
-- [CI run 46629002982](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46629002982) completed with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 bridge compile, default tests, Clippy, diagnostics tests and aggregate check. All jobs are terminal; none is still running.
+**Latest code verification — 2026-12-01, branch `a-publier`, commit `f77aa587`:**
+- [CI run 46663183180](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46663183180) completed with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 bridge compile, default workspace tests, diagnostics workspace tests, Clippy (standard and diagnostics), and aggregate check. Every job is terminal with `success`.
 - The SDK-enabled job compiled and tested the optional native bridge against the pinned official SDK headers. This validates compilation and automated software tests only; it does not prove runtime DLL loading, a real DLSS evaluation, output presentation or physical RTX 5060 operation.
-- This run did not produce a new Windows package. The latest recorded package remains [run 46600478256](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46600478256).
-- PR [#71](https://github.com/valouddsite/VIctory-Belobug-Nvidia/pull/71) is closed as merged **only into** the isolated `dlss-ci-validation-base` branch. It does not modify `main`; the working branch remains `a-publier`.
+- [Windows package run 46663183190](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46663183190) also completed successfully: workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and artifact upload all passed.
+- These runs are associated with commit `f77aa587212e733d1f63b7910a18e9d295ddee8f` on `a-publier`. They do not establish that DLSS is active in the live renderer; `main` was not modified.
 
 Passing CI validates the software build and optional bridge against SDK headers. It does not activate DLSS at runtime or prove operation on physical RTX 5060 hardware.
 
