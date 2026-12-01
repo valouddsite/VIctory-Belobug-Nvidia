@@ -241,14 +241,11 @@ This compiles the optional native C++ bridge against the real SDK headers and ex
 
 **Latest verification — 2026-12-01, branch `a-publier`, validated through draft PR #67 (not merged):**
 
-- [CI run 46599951969](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46599951969) completed successfully. Clippy (including diagnostics), default workspace tests, diagnostics workspace tests, launcher validation and the SDK-enabled Streamline 2.14.16 bridge compile/test all passed.
-- The SDK-enabled `victory-gpu` suite reported **552 passed, 34 ignored and 0 failed**. The new motion-vector format regression test passed in the SDK-enabled, default and diagnostics test runs.
-- The default workspace suite reported **503 passed, 34 ignored and 0 failed**. No CI errors required correction in this revision.
+- [CI run 46600484762](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46600484762) completed successfully: all six jobs passed, including Clippy (normal and diagnostics), default and diagnostics workspace tests, Windows launcher validation, SDK-enabled Streamline 2.14.16 bridge compile/test, and aggregate validation.
+- The SDK-enabled `victory-gpu` suite reported **552 passed, 34 ignored and 0 failed**. The default workspace suite reported **503 passed, 34 ignored and 0 failed**. The motion-vector format regression test passed in default, diagnostics and SDK-enabled configurations.
+- [Windows test package run 46600478256](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46600478256) completed successfully: all nine steps passed, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and upload. Artifact `VIctory-RTX5060-Windows-x64`: **8,179,542 bytes**, SHA-256 `e140ed7552c75d3a26712f174c7e7e59baea95e1ef9c64625e7c934bad6ab0fd`.
 
-**Previous Windows package verification — 2026-11-30:**
-
-- [CI run 46492101614](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46492101614) completed successfully. Clippy (including the diagnostics build), default workspace tests, diagnostics workspace tests, launcher validation and the SDK-enabled Streamline 2.14.16 bridge compile/test all passed. The SDK-enabled `victory-gpu` suite reported **551 passed, 34 ignored and 0 failed**.
-- [Windows test package run 46492101631](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46492101631) completed successfully, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and upload.
+This confirms compile/test/package validation only. It does not initialize the NVIDIA runtime, provide valid per-frame scene inputs, call `slEvaluateFeature`, present an upscaled output, or validate the result on an RTX 5060. No CI errors remained in this revision.
 - [Windows test package run 46468918271](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46468918271) completed successfully, including workspace tests, optimized Windows x64 build and package upload.
 
 The first SDK-enabled run exposed a Windows-only Rust pointer type-inference error when passing the selected adapter LUID to the native bridge. It was corrected by using `std::ptr::from_ref(&luid).cast::<u8>()`; the subsequent SDK-enabled build and tests passed.
