@@ -134,7 +134,11 @@ This correlation remains structural, not semantic. The export mask does not esta
 
 The draw layer can optionally trace the actual D3D12 render-target views bound by the guest. Set `VICTORY_DLSS_MRT_TRACE=1` before launch to log each distinct signature once: RTV slot, view format/dimension, resource format/dimension, width/height, sample count, array size and resource flags. The trace is capped at 128 distinct signatures per process and is disabled by default.
 
-This is intended to answer a concrete discovery question before implementing motion-vector tagging: does the title bind a separate render target alongside scene color/depth, and what are its actual resource properties? It does **not** identify semantic meaning. A plausible format, slot or resolution is not proof of motion vectors; the guest shader writes and render-pass usage must be traced and verified before the resource can be passed to Streamline. The trace does not alter resource states, add GPU work, or enable DLSS.
+This is intended to answer a concrete discovery question before implementing motion-vector tagging: does the title bind a separate render target alongside scene color/depth, and what are its actual resource properties? It does **not** identify semantic meaning. A plausible format, slot or resolution is not proof of motion vectors; the guest shader writes and render-pass usage must be traced and verified before the resource can be passed to Streamline. For signatures whose RTV view format is `R16G16_FLOAT` (DXGI 34) or `R32G32_FLOAT` (DXGI 16), the trace now emits an additional **format candidate** record. It also reports whether the underlying resource is a single-sample, single-slice 2D texture and does not set `D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE`. This narrows the manual investigation list, but it is not semantic detection: only tracing the guest shader writes and verifying vector units, direction, camera/object motion and frame correspondence can establish a usable motion-vector input.
+
+The accepted-format predicate is shared with the DLSS evaluation preflight and has a platform-independent unit test covering both supported formats and representative rejected formats. This prevents the diagnostic path and the later input gate from drifting apart.
+
+The trace does not alter resource states, add GPU work, or enable DLSS.
 
 ## Remaining implementation gates
 

@@ -144,7 +144,7 @@ With `VICTORY_DLSS_MRT_TRACE=1`, the native shader parser also reports the decla
 
 ### DLSS render-target discovery (diagnostic only)
 
-When investigating whether a title binds a separate motion-vector render target, launch it with `VICTORY_DLSS_MRT_TRACE=1`. The host logs each distinct bound RTV signature (slot, view/resource format, dimensions, sample count, array size and resource flags) once per process, with a hard cap of 128 signatures. This is observation only: a format or MRT slot does **not** establish motion-vector semantics, vector direction/units, or temporal validity. Do not tag any candidate for Streamline until the guest shader/render-pass meaning has been verified.
+When investigating whether a title binds a separate motion-vector render target, launch it with `VICTORY_DLSS_MRT_TRACE=1`. The host logs each distinct bound RTV signature (slot, view/resource format, dimensions, sample count, array size and resource flags) once per process, with a hard cap of 128 signatures. For `R16G16_FLOAT` and `R32G32_FLOAT` RTV view formats, the trace now adds a format-candidate record with basic 2D/single-sample/single-slice/shader-resource eligibility. This narrows the resources to inspect, but it is still observation only: a format or MRT slot does **not** establish motion-vector semantics, vector direction/units, or temporal validity. Do not tag any candidate for Streamline until the guest shader/render-pass meaning has been verified.
 
 ## ✦ CPU & pipeline optimisations
 

@@ -81,6 +81,27 @@ impl FrameInputs {
     }
 }
 
+/// Whether a DXGI format is one of NVIDIA DLSS SR's supported two-channel
+/// floating-point motion-vector formats. This is format compatibility only;
+/// it does not establish that a resource actually contains motion vectors.
+pub const fn is_motion_vector_format(dxgi_format: u32) -> bool {
+    matches!(dxgi_format, 16 | 34) // R32G32_FLOAT or R16G16_FLOAT
+}
+
+#[cfg(test)]
+mod motion_vector_format_candidate_tests {
+    use super::is_motion_vector_format;
+
+    #[test]
+    fn accepts_only_the_two_supported_float2_formats() {
+        assert!(is_motion_vector_format(16));
+        assert!(is_motion_vector_format(34));
+        for format in [0, 10, 28, 33, 35, 41, 87] {
+            assert!(!is_motion_vector_format(format), "unexpected format {format}");
+        }
+    }
+}
+
 /// Units used by the renderer when it writes motion-vector components.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MotionVectorUnits {
@@ -1197,7 +1218,7 @@ pub fn plan_dlss_evaluation(
     // motion vectors only: R16G16_FLOAT (34) or R32G32_FLOAT (16).
     // Reject packed/integer/normalized formats instead of assuming that
     // their bit layout represents usable per-pixel velocity data.
-    if !matches!(motion_vectors.format, 16 | 34) {
+    if !is_motion_vector_format(motion_vectors.format) {
         return Err(DlssEvaluationPlanError::UnsupportedMotionVectorFormat);
     }
     if motion_vectors.width != frame.render_width

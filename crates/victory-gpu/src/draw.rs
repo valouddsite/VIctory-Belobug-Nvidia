@@ -1203,6 +1203,32 @@ impl State {
                         "DLSS MRT discovery: observed bound render-target signature (motion-vector semantics are not inferred)"
                     );
                 }
+                // A supported float2 RTV format is only a discovery lead. The
+                // guest shader's writes and render-pass meaning must still be
+                // verified before this resource can be treated as velocity.
+                let format_candidate = crate::dlss::is_motion_vector_format(signature[1]);
+                if first_seen && format_candidate {
+                    const TEXTURE2D: u32 = 3;
+                    const DENY_SHADER_RESOURCE: u32 = 0x8;
+                    let shape_candidate = signature[4] == TEXTURE2D
+                        && signature[7] == 1
+                        && signature[8] == 1
+                        && signature[9] & DENY_SHADER_RESOURCE == 0;
+                    tracing::info!(
+                        target: "victory_gpu::dlss_mrt",
+                        frame = crate::queue::upcoming_frame(),
+                        rtv_slot = signature[0],
+                        view_format = signature[1],
+                        resource_dimension = signature[4],
+                        width = signature[5],
+                        height = signature[6],
+                        samples = signature[7],
+                        array_size = signature[8],
+                        shader_resource_allowed = signature[9] & DENY_SHADER_RESOURCE == 0,
+                        shape_candidate,
+                        "DLSS MRT discovery: supported float2 format candidate only; motion-vector semantics and encoding remain unverified"
+                    );
+                }
             }
             self.targets.push(record.resource as usize);
             #[cfg(feature = "diagnostics")]
