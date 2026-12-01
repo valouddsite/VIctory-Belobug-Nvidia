@@ -325,3 +325,10 @@ This configures plugin options only. It does not tag color/depth/motion-vector/o
 
 
 The successful Streamline optimal-settings result is cached by output width, output height, quality mode, and SDR/HDR selection. Calls into Streamline are serialized because its feature functions are documented as not thread-safe. A new query is made only when one of those settings changes; failed or invalid queries are not cached, so they can be retried. The cache's exact-match and replacement behavior is covered by platform-independent unit tests.
+
+
+### DLSS validation update — 2026-12-01
+
+Revision 7822bc3a928230869feebf2845c092518ee90495 strengthens the native submission preflight by rejecting singular camera transforms before they cross the Streamline FFI boundary. The regression test rejects_singular_camera_transforms covers this case. CI run [46669240816](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46669240816) completed successfully with all six jobs passing, including diagnostics tests, Clippy, Windows launcher validation and the Streamline SDK 2.14.16 bridge compile/test. The Windows package run [46669240675](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46669240675) has passed workspace tests; its optimized executable build was still running when this note was prepared, so no package success is claimed here.
+
+This remains defensive CPU-side validation. It does not supply verified game camera matrices or motion vectors, invoke DLSS from the live renderer, or establish RTX 5060 runtime operation. See [the detailed DLSS status](docs/dlss-integration-status.md).
