@@ -14,7 +14,9 @@
 | Exact presented color/depth capture | PARTIAL | Capture/identity/fence/descriptor checks and per-pair telemetry are active; establish authoritative cross-queue state ownership and record real barriers |
 | Motion-vector format validation | ACTIVE (CPU-side only) | Captures DXGI_FORMAT from resource descriptors and accepts only R16G16_FLOAT (34) or R32G32_FLOAT (16), as required by NVIDIA's DLSS SR input guide; does not discover or generate vectors |
 | Motion vectors | NOT ACTIVE | Identify verified guest vectors or implement correct per-pixel vectors |
-| Projection jitter / GPU history | NOT ACTIVE | Apply jitter to projection and maintain previous-frame transforms/history textures |
+| Pixel-to-NDC jitter conversion | ACTIVE (CPU-only) | Apply the converted jitter to the actual guest projection using the renderer's verified matrix convention |
+| Projection-matrix jitter application | NOT ACTIVE | Wire the per-frame offset into guest projection/constants and matching Streamline constants |
+| GPU temporal history | NOT ACTIVE | Maintain previous-frame transforms and GPU history textures |
 | Render-graph insertion | NOT ACTIVE | Run SR after scene rendering and before UI/output composition |
 | Internal/output resolution separation | NOT ACTIVE | Resize scene color, depth and motion vectors consistently |
 | Output texture allocator | PARTIAL | Connect allocation, descriptors, transitions and lifetime to the render graph |
@@ -41,7 +43,7 @@ That is a presentation path, not a DLSS integration. At this boundary the render
 - a `FrameInputs` contract requiring scene color, depth, motion vectors and sub-pixel jitter (exposure is optional for SDR);
 - a CPU-only temporal metadata validator requiring motion-vector extent to match render extent, finite nonzero vector scales, finite pixel-space jitter, explicit vector units/direction and valid previous-frame history; it does not generate vectors, alter the projection matrix or provide history textures;
 - a CPU-only temporal history lifecycle tracker that invalidates continuity on first frame, render-extent changes, final-output-extent changes, camera cuts, explicit resets and non-consecutive frame indices; the new `begin_frame_for_resolution` entry point accepts the same `ResolutionPlan` used by DLSS planning and rejects zero output dimensions without advancing state; it does not allocate, clear or validate GPU history textures;
-- a deterministic Halton(2,3) sub-pixel jitter sequence generator returning centered render-pixel offsets, plus `temporal_jitter_to_ndc` to convert those samples into D3D viewport NDC offsets with the correct Y-axis sign; this is a tested unit conversion only, not projection-matrix application, and matching Streamline constants remain unwired;
+- a deterministic Halton(2,3) sub-pixel jitter sequence generator returning centered render-pixel offsets, plus `temporal_jitter_to_ndc` to convert those samples into D3D viewport NDC offsets with the correct Y-axis sign; the half-pixel boundary case is covered by regression tests. This remains a tested unit conversion only, not projection-matrix application, and matching Streamline constants remain unwired;
 - a `TemporalFramePlan` that advances history tracking and returns the same frame's render extent, Halton jitter, history-validity flag and reset reason as one CPU-side value; it does not apply projection jitter or create GPU history;
 - a strict resolved-input gate that rejects multisampled color, depth or motion-vector textures until the renderer supplies single-sample inputs; this prevents passing an MSAA render target directly into the future DLSS SR evaluation path;
 - a motion-vector format gate that captures the actual DXGI resource format and accepts only `DXGI_FORMAT_R16G16_FLOAT` (34) or `DXGI_FORMAT_R32G32_FLOAT` (16), the two-channel floating-point formats specified by NVIDIA for DLSS SR; it rejects other formats but does not prove that the vectors contain correct camera and object motion;
@@ -239,7 +241,11 @@ cargo test -p victory-gpu --all-features --locked -- --test-threads=1
 
 This compiles the optional native C++ bridge against the real SDK headers and exercises the crate's Rust tests with `victory_streamline_sdk` enabled. The SDK checkout is a build-time CI dependency only; no NVIDIA runtime DLLs or DLSS plugins are included in the test package. The standard SDK-free CI jobs remain useful for validating the fallback path.
 
-**Latest verification — 2026-12-01, branch `a-publier`, validated through draft PR #67 (not merged):**
+**Latest verification — 2026-12-01, branch `a-publier`, commit `e8f4f62`, validated through isolated draft PR #68 (not merged):**
+
+- [CI run 46624032554](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46624032554) completed successfully: all six jobs passed — Clippy (normal and diagnostics), default tests, diagnostics tests, Windows launcher validation, optional Streamline SDK 2.14.16 bridge compile/test, and aggregate check.
+- The latest regression coverage includes render-pixel Halton jitter conversion to D3D viewport NDC, vertical-axis sign handling and half-pixel boundary validation. The helper remains CPU-only; it does not apply jitter to the guest projection matrix.
+- The previously recorded [Windows package run 46600478256](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46600478256) remains the latest package validation; run 46624032554 did not create a new package artifact.
 
 - [CI run 46600484762](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46600484762) completed successfully: all six jobs passed, including Clippy (normal and diagnostics), default and diagnostics workspace tests, Windows launcher validation, SDK-enabled Streamline 2.14.16 bridge compile/test, and aggregate validation.
 - The SDK-enabled `victory-gpu` suite reported **552 passed, 34 ignored and 0 failed**. The default workspace suite reported **503 passed, 34 ignored and 0 failed**. The motion-vector format regression test passed in default, diagnostics and SDK-enabled configurations.
