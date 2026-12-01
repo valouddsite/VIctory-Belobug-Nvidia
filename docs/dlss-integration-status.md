@@ -30,7 +30,7 @@
 
 [Workflow run 46627330577](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46627330577) completed with **6/6 jobs successful** on 2026-12-01: Clippy, Windows launcher validation, default workspace tests, diagnostics workspace tests, Streamline SDK 2.14.16 native-bridge compile/test, and the aggregate check. No jobs remain in progress. This confirms Rust tests and optional bridge compatibility against the pinned SDK headers only; it does not demonstrate Streamline runtime loading, a real `slEvaluateFeature` call, DLSS output presentation, or operation on an RTX 5060. No new Windows package artifact was produced by this run.
 
-The validation was initiated through isolated draft PR [#70](https://github.com/valouddsite/VIctory-Belobug-Nvidia/pull/70), targeting `dlss-ci-validation-base`; it was not merged. The working branch remains `a-publier` and `main` was not modified.
+The validation was initiated through isolated PR [#70](https://github.com/valouddsite/VIctory-Belobug-Nvidia/pull/70), targeting `dlss-ci-validation-base`. GitHub reports that PR merged into that isolated validation branch; it did not target or modify `main`. The working branch remains `a-publier`.
 
 ## What exists today
 
