@@ -76,6 +76,23 @@ template <typename T>
 T load_export(HMODULE module, const char* name) {
     return reinterpret_cast<T>(GetProcAddress(module, name));
 }
+
+// Release the interposer only after a successful Streamline shutdown, or when
+// initialization failed before the host can use any of its exports.
+void unload_interposer() noexcept {
+    g_set_dlss_options = nullptr;
+    g_get_feature_function = nullptr;
+    g_shutdown = nullptr;
+    g_set_device = nullptr;
+    g_check = nullptr;
+    g_init = nullptr;
+    g_plugin_paths[0] = nullptr;
+    g_plugin_dir.clear();
+    if (g_module) {
+        FreeLibrary(g_module);
+        g_module = nullptr;
+    }
+}
 }
 
 extern "C" int32_t victory_streamline_init(const wchar_t* plugin_dir) {
@@ -100,7 +117,10 @@ extern "C" int32_t victory_streamline_init(const wchar_t* plugin_dir) {
     g_set_device = load_export<SetDeviceFn>(g_module, "slSetD3DDevice");
     g_shutdown = load_export<ShutdownFn>(g_module, "slShutdown");
     g_get_feature_function = load_export<GetFeatureFunctionFn>(g_module, "slGetFeatureFunction");
-    if (!g_init || !g_check || !g_set_device || !g_shutdown || !g_get_feature_function) return -10005;
+    if (!g_init || !g_check || !g_set_device || !g_shutdown || !g_get_feature_function) {
+        unload_interposer();
+        return -10005;
+    }
 
     g_plugin_paths[0] = g_plugin_dir.c_str();
     sl::Preferences preferences{};
@@ -126,7 +146,13 @@ extern "C" int32_t victory_streamline_init(const wchar_t* plugin_dir) {
         sl::PreferenceFlags::eDisableCLStateTracking |
         sl::PreferenceFlags::eUseFrameBasedResourceTagging);
 
-    return static_cast<int32_t>(g_init(preferences, sl::kSDKVersion));
+    const sl::Result result = g_init(preferences, sl::kSDKVersion);
+    if (result != sl::Result::eOk) {
+        // A failed bootstrap must not leave the interposer mapped while the
+        // host continues on its normal-renderer fallback path.
+        unload_interposer();
+    }
+    return static_cast<int32_t>(result);
 }
 
 extern "C" int32_t victory_streamline_check_dlss(const uint8_t* luid, uint32_t luid_size) {
@@ -203,5 +229,12 @@ extern "C" int32_t victory_streamline_dlss_optimal_settings(
 }
 extern "C" int32_t victory_streamline_shutdown() {
     if (!g_shutdown) return -10008;
-    return static_cast<int32_t>(g_shutdown());
+    std::lock_guard<std::mutex> lock(g_dlss_api_mutex);
+    const sl::Result result = g_shutdown();
+    if (result == sl::Result::eOk) {
+        // The host calls this only after its GPU work has completed. Drop
+        // cached function pointers before releasing the interposer module.
+        unload_interposer();
+    }
+    return static_cast<int32_t>(result);
 }

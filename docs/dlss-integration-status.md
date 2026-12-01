@@ -28,9 +28,9 @@
 
 ## Latest completed CI validation
 
-[Workflow run 46629002982](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46629002982) completed on 2026-12-01 with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 native-bridge compile, default workspace tests, Clippy (including diagnostics), diagnostics workspace tests and aggregate check. Every job is terminal with `success`; no job remains in progress.
+[Workflow run 46651960070](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46651960070) completed on 2026-12-01 with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 native-bridge compile, default workspace tests, Clippy (including diagnostics), diagnostics workspace tests and aggregate check. Every job is terminal with `success`.
 
-The SDK-enabled job compiles/tests the optional bridge against the pinned NVIDIA Streamline SDK 2.14.16 headers. This does not demonstrate runtime DLL loading, a real `slEvaluateFeature` call, DLSS output presentation or operation on physical RTX 5060 hardware. This run did not create a new Windows package; the latest recorded package remains [run 46600478256](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46600478256).
+The matching [Windows package run 46651960213](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46651960213) also completed successfully, including workspace tests, optimized Windows x64 executable build, D3D12 Agility SDK retrieval and package assembly/upload. These checks validate source/build/package paths; they do not demonstrate runtime DLL loading, a real `slEvaluateFeature` call, DLSS output presentation or operation on physical RTX 5060 hardware.
 
 Validation PR [#71](https://github.com/valouddsite/VIctory-Belobug-Nvidia/pull/71) is closed as merged into the isolated `dlss-ci-validation-base` branch only. It did not target or modify `main`; the working branch remains `a-publier`.
 
@@ -76,6 +76,7 @@ That is a presentation path, not a DLSS integration. At this boundary the render
 - a CPU-only shader-read transition planner that rejects null identities, mismatched recording lists, unsubmitted/incomplete submission tokens, unknown source states and non-shader-readable targets; it returns a barrier proposal only and never emits a D3D12 command;
 - diagnostic sampling of the existing `HostTexture.state` values after candidate completion, with conservative distinction between shader-resource-readable states, other read-only states, render-target, depth-write, UAV and copy states; mixed write/read and unknown bits are rejected by the classifier. The shader-readability flags are diagnostics only and do not issue barriers or authorize evaluation;
 - a conservative global quiescence gate that additionally discards a candidate if title submissions are still queued or any host GPU submission remains in flight;
+- optional native bridge lifecycle cleanup: unload the signed Streamline interposer after missing required exports, failed `slInit`, or successful `slShutdown`; retain the module if SDK shutdown reports failure so potentially live SDK state is not invalidated;
 - a generic frame-candidate registry with unit tests for exact identity, serial mismatch, conflicting pairs, sticky invalidation and stale-entry pruning.
 
 Request parsing is covered by a pure, deterministic configuration function. Missing, empty or explicit false-like values (`0`, `false`, `no`, or `off`, case-insensitive and whitespace-trimmed) in `VICTORY_DLSS` disable the request; any other non-empty value requests DLSS. Recognized quality names are case-insensitive; an unknown quality falls back to `quality` and is explicitly warned about instead of being silently accepted. Regression tests cover the false-like and affirmative forms. This remains request validation only: it does not initialize Streamline, change render resolution or enable DLSS.

@@ -146,6 +146,8 @@ With `VICTORY_DLSS_MRT_TRACE=1`, the native shader parser also reports the decla
 
 When investigating whether a title binds a separate motion-vector render target, launch it with `VICTORY_DLSS_MRT_TRACE=1`. The host logs each distinct bound RTV signature (slot, view/resource format, dimensions, sample count, array size and resource flags) once per process, with a hard cap of 128 signatures. For `R16G16_FLOAT` and `R32G32_FLOAT` RTV view formats, the trace now adds a format-candidate record with basic 2D/single-sample/single-slice/shader-resource eligibility. This narrows the resources to inspect, but it is still observation only: a format or MRT slot does **not** establish motion-vector semantics, vector direction/units, or temporal validity. Do not tag any candidate for Streamline until the guest shader/render-pass meaning has been verified.
 
+The optional native bridge now releases the loaded interposer when required exports are missing, when `slInit` fails, and after a successful `slShutdown`. If Streamline shutdown itself fails, the module remains loaded rather than invalidating potentially live SDK state. This is runtime-lifecycle cleanup only; it does not enable DLSS evaluation.
+
 ## ✦ CPU & pipeline optimisations
 
 Recent work targets CPU overhead around the host pipeline library and diagnostics:
