@@ -6,32 +6,33 @@
 
 | Work item | State | Remaining requirement |
 |---|---|---|
-| Early Streamline initialization | ACTIVE (optional SDK build) | `Host::create` now calls `streamline::prepare()` before D3D12 debug/device creation and before adapter selection can enter DXGI |
-| Runtime signature verification/loading | ACTIVE (optional SDK/runtime) | Pin and package approved signed runtime components |
-| D3D12 device binding / adapter support | ACTIVE (optional SDK/runtime) | Validate on target hardware |
-| Viewport options / optimal-settings query | ACTIVE (diagnostic only) | Apply returned render extent to the renderer |
-| Temporal history reset detection | ACTIVE (CPU-side only) | Tracks render and final-output extents and invalidates history on either resize; connect it to the real frame loop and GPU history textures |
-| Exact presented color/depth capture | PARTIAL | Capture/identity/fence/descriptor checks and per-pair telemetry are active; establish authoritative cross-queue state ownership and record real barriers |
-| Motion-vector format validation | ACTIVE (CPU-side only) | Captures DXGI_FORMAT from resource descriptors and accepts only R16G16_FLOAT (34) or R32G32_FLOAT (16), as required by NVIDIA's DLSS SR input guide; does not discover or generate vectors |
-| Float2 candidate readback statistics | ACTIVE (diagnostics build only) | Reads raw R16G16_FLOAT/R32G32_FLOAT values for selected frames and reports channel ranges, means, non-finite/near-zero counts and sparse samples; game-specific units, sign, direction and actual motion-vector semantics still require controlled frame-to-frame comparison |
-| Motion vectors | NOT ACTIVE | Identify verified guest vectors or implement correct per-pixel vectors |
-| Pixel-to-NDC jitter conversion | ACTIVE (CPU-only) | Apply the converted jitter to the actual guest projection using the renderer's verified matrix convention |
-| Projection-matrix jitter application | NOT ACTIVE | Wire the per-frame offset into guest projection/constants and matching Streamline constants |
-| GPU temporal history | NOT ACTIVE | Maintain previous-frame transforms and GPU history textures |
-| Render-graph insertion | NOT ACTIVE | Run SR after scene rendering and before UI/output composition |
-| Internal/output resolution separation | NOT ACTIVE | Resize scene color, depth and motion vectors consistently |
-| Output texture allocator | PARTIAL | Connect allocation, descriptors, transitions and lifetime to the render graph |
-| Frame tokens and resource tagging | NOT ACTIVE | Supply matching tokens/constants and tag actual resources |
-| DLSS evaluation | NOT ACTIVE | Call `slEvaluateFeature` on the correct command list and restore command-list state |
-| Output presentation | NOT ACTIVE | Composite/present the evaluated DLSS output |
-| Safe fallback | ACTIVE | Preserve normal presentation on every unsupported/error path |
-| CI / hardware validation | PARTIAL | CI covers software/build checks; physical RTX 5060 validation remains outstanding |
+| Early Streamline initialization | ACTIVE (optional SDK build) | Runs before the first DXGI/D3D12 API use |
+| Runtime signature verification/loading | ACTIVE (optional SDK/runtime) | Supply the signed NVIDIA runtime and validate on target hardware |
+| D3D12 device binding / adapter support | ACTIVE (optional SDK/runtime) | Validate runtime support on the target RTX 5060 |
+| Viewport options / optimal-settings query | ACTIVE (diagnostic only) | Apply the recommended render extent to the actual guest scene targets |
+| Temporal history continuity/reset detection | PARTIAL | CPU tracker and Streamline reset constant are implemented; connect them to the live guest frame loop |
+| Exact presented color/depth capture | PARTIAL | Exact pair identity, descriptor and submission/fence telemetry exist; no verified guest depth is yet passed to the live DLSS path |
+| Motion-vector format validation | ACTIVE (CPU-side only) | Accepts R16G16_FLOAT/R32G32_FLOAT; format compatibility does not prove vector semantics |
+| Float2 candidate readback statistics | ACTIVE (diagnostics build only) | Raw values are measurable; controlled captures are still required to establish units, sign, direction and actual motion-vector semantics |
+| Motion vectors | PARTIAL | Float2 candidate discovery/readback exists; identify a verified game buffer or generate correct per-pixel camera/object motion |
+| Pixel-to-NDC jitter conversion | ACTIVE (CPU-only) | Unit conversion is tested; it is not yet applied to the guest camera projection |
+| Projection-matrix jitter application | PARTIAL | Streamline constants accept per-frame pixel jitter; the game projection and matching frame values remain unwired |
+| DLSS temporal accumulation/reset | PARTIAL | DLSS SR owns its internal temporal accumulation; host frame-continuity tracking/reset signalling exists but is not connected to the live frame loop |
+| Render-graph insertion | NOT ACTIVE | Insert the DLSS pass after scene rendering and before final composition/UI |
+| Internal/output resolution separation | PARTIAL | Optimal-settings query, separate input/output extents and a dedicated output allocator exist; actual guest scene targets are not resized |
+| Output texture allocator | PARTIAL | D3D12 output allocation/budget checks exist; descriptors, render-graph lifetime and presenter consumption remain unconnected |
+| Frame tokens and resource tagging | PARTIAL | Native frame-token/constants/tagging bridge compiles; the live renderer supplies no verified resource set yet |
+| D3D12 state handoff | PARTIAL | Exact states are passed in tags; Streamline manages tagged-resource transitions, but the live command-list integration and post-evaluation state re-establishment are not wired |
+| DLSS evaluation | PARTIAL (API bridge only) | Native bridge calls the pinned SDK evaluation API; it is not invoked by the live renderer until verified inputs and command-list placement are available |
+| Output presentation | NOT ACTIVE | Present/composite the DLSS output instead of the original guest color texture |
+| Safe fallback | ACTIVE | Normal presentation remains unchanged when Streamline is unavailable or inputs are incomplete |
+| CI / hardware validation | PARTIAL | Software/SDK build validation is automated; physical RTX 5060 runtime validation remains outstanding |
 
 ## Latest completed CI validation
 
-[Workflow run 46651960070](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46651960070) completed on 2026-12-01 with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 native-bridge compile, default workspace tests, Clippy (including diagnostics), diagnostics workspace tests and aggregate check. Every job is terminal with `success`.
+[Workflow run 46662102382](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46662102382) completed on 2026-12-01 with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 native-bridge compile, default workspace tests, Clippy (including diagnostics), diagnostics workspace tests and aggregate check. Every job is terminal with `success`.
 
-The matching [Windows package run 46651960213](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46651960213) also completed successfully, including workspace tests, optimized Windows x64 executable build, D3D12 Agility SDK retrieval and package assembly/upload. These checks validate source/build/package paths; they do not demonstrate runtime DLL loading, a real `slEvaluateFeature` call, DLSS output presentation or operation on physical RTX 5060 hardware.
+The matching [Windows package run 46662102319](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46662102319) also completed successfully, including workspace tests, optimized Windows x64 executable build, D3D12 Agility SDK retrieval and package assembly/upload. These checks validate source/build/package paths; they do not demonstrate runtime DLL loading, a real `slEvaluateFeature` call, DLSS output presentation or operation on physical RTX 5060 hardware.
 
 Validation PR [#71](https://github.com/valouddsite/VIctory-Belobug-Nvidia/pull/71) is closed as merged into the isolated `dlss-ci-validation-base` branch only. It did not target or modify `main`; the working branch remains `a-publier`.
 

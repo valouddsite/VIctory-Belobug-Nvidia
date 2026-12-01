@@ -225,6 +225,10 @@ pub struct DlssFrameSubmission {
     pub render_height: u32,
     pub output_width: u32,
     pub output_height: u32,
+    pub color_extent: [u32; 2],
+    pub depth_extent: [u32; 2],
+    pub motion_vectors_extent: [u32; 2],
+    pub motion_vectors_format: u32,
     pub camera_view_to_clip: [[f32; 4]; 4],
     pub clip_to_camera_view: [[f32; 4]; 4],
     pub clip_to_prev_clip: [[f32; 4]; 4],
@@ -267,8 +271,15 @@ impl DlssFrameSubmission {
             || self.motion_vectors.is_null() || self.output.is_null() {
             return Err(DlssSubmissionError::NullResource);
         }
+        const MAX_TEXTURE_DIMENSION: u32 = 16_384;
         if self.render_width == 0 || self.render_height == 0
-            || self.output_width <= self.render_width || self.output_height <= self.render_height {
+            || self.output_width <= self.render_width || self.output_height <= self.render_height
+            || [self.render_width, self.render_height, self.output_width, self.output_height]
+                .iter().any(|&v| v > MAX_TEXTURE_DIMENSION)
+            || self.color_extent != [self.render_width, self.render_height]
+            || self.depth_extent != [self.render_width, self.render_height]
+            || self.motion_vectors_extent != [self.render_width, self.render_height]
+            || !matches!(self.motion_vectors_format, 16 | 34) {
             return Err(DlssSubmissionError::InvalidExtent);
         }
         let matrices = [
@@ -691,3 +702,104 @@ mod tests {
         assert_eq!(c.mark_initialized(), Err(StartupOrderError::InitializationAlreadyAttempted));
     }
 }
+
+#[cfg(test)]
+mod dlss_submission_validation_tests {
+    use super::{DlssFrameSubmission, DlssSubmissionError};
+    use crate::dlss::Quality;
+    use std::ffi::c_void;
+    use std::ptr::NonNull;
+
+    fn valid_submission() -> DlssFrameSubmission {
+        let resource = NonNull::<c_void>::dangling().as_ptr();
+        let identity = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        DlssFrameSubmission {
+            frame_index: 7,
+            mode: Quality::Quality,
+            hdr: false,
+            command_list: resource,
+            color: resource,
+            color_state: 0,
+            depth: resource,
+            depth_state: 0,
+            motion_vectors: resource,
+            motion_vectors_state: 0,
+            output: resource,
+            output_state: 0,
+            render_width: 1280,
+            render_height: 720,
+            output_width: 1920,
+            output_height: 1080,
+            color_extent: [1280, 720],
+            depth_extent: [1280, 720],
+            motion_vectors_extent: [1280, 720],
+            motion_vectors_format: 34,
+            camera_view_to_clip: identity,
+            clip_to_camera_view: identity,
+            clip_to_prev_clip: identity,
+            prev_clip_to_clip: identity,
+            jitter_pixels: [0.125, -0.25],
+            motion_vector_scale: [1.0, 1.0],
+            camera_position: [0.0, 0.0, 0.0],
+            camera_up: [0.0, 1.0, 0.0],
+            camera_right: [1.0, 0.0, 0.0],
+            camera_forward: [0.0, 0.0, 1.0],
+            camera_near: 0.1,
+            camera_far: 1000.0,
+            camera_fov_radians: 1.0,
+            camera_aspect_ratio: 16.0 / 9.0,
+            depth_inverted: false,
+            camera_motion_included: true,
+            motion_vectors_3d: false,
+            reset_history: false,
+            orthographic: false,
+            motion_vectors_dilated: false,
+            motion_vectors_jittered: false,
+        }
+    }
+
+    #[test]
+    fn accepts_complete_same_frame_submission_metadata() {
+        assert_eq!(valid_submission().validate(), Ok(()));
+    }
+
+    #[test]
+    fn rejects_null_d3d12_objects() {
+        let mut submission = valid_submission();
+        submission.motion_vectors = std::ptr::null_mut();
+        assert_eq!(submission.validate(), Err(DlssSubmissionError::NullResource));
+    }
+
+    #[test]
+    fn rejects_mismatched_or_unsupported_motion_vector_resources() {
+        let mut submission = valid_submission();
+        submission.motion_vectors_extent = [640, 360];
+        assert_eq!(submission.validate(), Err(DlssSubmissionError::InvalidExtent));
+        submission = valid_submission();
+        submission.motion_vectors_format = 28;
+        assert_eq!(submission.validate(), Err(DlssSubmissionError::InvalidExtent));
+    }
+
+    #[test]
+    fn rejects_non_finite_camera_matrices_and_out_of_range_jitter() {
+        let mut submission = valid_submission();
+        submission.camera_view_to_clip[0][0] = f32::NAN;
+        assert_eq!(submission.validate(), Err(DlssSubmissionError::InvalidCameraMetadata));
+        submission = valid_submission();
+        submission.jitter_pixels[1] = 0.5;
+        assert_eq!(submission.validate(), Err(DlssSubmissionError::InvalidCameraMetadata));
+    }
+
+    #[test]
+    fn rejects_frame_indices_outside_streamline_token_range() {
+        let mut submission = valid_submission();
+        submission.frame_index = u64::from(u32::MAX) + 1;
+        assert_eq!(submission.validate(), Err(DlssSubmissionError::InvalidFrameIndex));
+    }
+}
+
