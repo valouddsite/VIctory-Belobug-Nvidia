@@ -459,6 +459,8 @@ pub struct TextureInfo {
     pub height: u32,
     pub samples: u32,
     pub dimension: u32,
+    /// Raw DXGI_FORMAT value from the D3D12 resource descriptor.
+    pub format: u32,
     /// Number of array slices in the D3D12 texture resource.
     pub array_size: u32,
     /// Raw D3D12_RESOURCE_FLAGS bits from the host resource descriptor.
@@ -824,6 +826,7 @@ pub(crate) fn consume_present_depth_candidate(
         height: desc.Height,
         samples: desc.SampleDesc.Count,
         dimension: desc.Dimension.0 as u32,
+        format: desc.Format.0 as u32,
         array_size: desc.DepthOrArraySize as u32,
         flags: desc.Flags.0 as u32,
     };
@@ -1098,6 +1101,7 @@ pub enum DlssEvaluationPlanError {
     RenderExtentMismatch,
     InvalidColorDepthPair(DepthPairStatus),
     MotionVectorTextureMismatch,
+    UnsupportedMotionVectorFormat,
     MotionVectorsShaderResourceDenied,
     OutputTextureMismatch,
     OutputNotUnorderedAccessCapable,
@@ -1189,6 +1193,13 @@ pub fn plan_dlss_evaluation(
         return Err(DlssEvaluationPlanError::TextureArrayNotSupported);
     }
     let motion_vectors = inputs.motion_vectors_texture;
+    // NVIDIA's DLSS SR input contract accepts two-channel floating-point
+    // motion vectors only: R16G16_FLOAT (34) or R32G32_FLOAT (16).
+    // Reject packed/integer/normalized formats instead of assuming that
+    // their bit layout represents usable per-pixel velocity data.
+    if !matches!(motion_vectors.format, 16 | 34) {
+        return Err(DlssEvaluationPlanError::UnsupportedMotionVectorFormat);
+    }
     if motion_vectors.width != frame.render_width
         || motion_vectors.height != frame.render_height
         || motion_vectors.dimension != 3
@@ -1346,10 +1357,10 @@ mod dlss_evaluation_plan_tests {
                 motion_vector_direction: MotionVectorDirection::CurrentToPrevious,
                 previous_frame_valid: true,
             },
-            color_texture: TextureInfo { width: 1280, height: 720, samples: 1, dimension: 3, array_size: 1, flags: 0 },
-            depth_texture: TextureInfo { width: 1280, height: 720, samples: 1, dimension: 3, array_size: 1, flags: 0 },
-            motion_vectors_texture: TextureInfo { width: 1280, height: 720, samples: 1, dimension: 3, array_size: 1, flags: 0 },
-            output_texture: TextureInfo { width: 1920, height: 1080, samples: 1, dimension: 3, array_size: 1, flags: 0x4 },
+            color_texture: TextureInfo { width: 1280, height: 720, samples: 1, dimension: 3, format: 28, array_size: 1, flags: 0 },
+            depth_texture: TextureInfo { width: 1280, height: 720, samples: 1, dimension: 3, format: 40, array_size: 1, flags: 0 },
+            motion_vectors_texture: TextureInfo { width: 1280, height: 720, samples: 1, dimension: 3, format: 34, array_size: 1, flags: 0 },
+            output_texture: TextureInfo { width: 1920, height: 1080, samples: 1, dimension: 3, format: 28, array_size: 1, flags: 0x4 },
             depth_view_format: 40,
             depth_view_dimension: 3,
             color_resource_id: 0x100,
@@ -1382,6 +1393,20 @@ mod dlss_evaluation_plan_tests {
         assert!(plan.output_transition.barrier_required);
         assert!(plan.color_transition.barrier_required);
         assert!(!plan.reset_history);
+    }
+
+    #[test]
+    fn motion_vector_format_must_match_nvidia_dlss_sr_contract() {
+        let mut inputs = valid_inputs();
+        inputs.motion_vectors_texture.format = 16; // R32G32_FLOAT
+        assert!(plan_dlss_evaluation(inputs).is_ok());
+
+        let mut inputs = valid_inputs();
+        inputs.motion_vectors_texture.format = 28; // R8G8B8A8_UNORM
+        assert_eq!(
+            plan_dlss_evaluation(inputs),
+            Err(Error::UnsupportedMotionVectorFormat)
+        );
     }
 
     #[test]
@@ -1922,7 +1947,7 @@ mod tests {
     }
     #[test]
     fn depth_pair_validation_rejects_mismatched_or_untyped_inputs() {
-        let color = TextureInfo { width: 1920, height: 1080, samples: 1, dimension: 3, array_size: 1, flags: 0 };
+        let color = TextureInfo { width: 1920, height: 1080, samples: 1, dimension: 3, format: 28, array_size: 1, flags: 0 };
         let depth = color;
         assert_eq!(validate_depth_pair(color, depth, 40, 3), DepthPairStatus::Compatible);
         assert_eq!(validate_depth_pair(TextureInfo { flags: 0x8, ..color }, depth, 40, 3), DepthPairStatus::ShaderResourceDenied);
