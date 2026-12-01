@@ -9,6 +9,7 @@
 #include <sl_consts.h>
 #include <sl_dlss.h>
 
+#include <cmath>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -40,6 +41,50 @@ std::mutex g_dlss_api_mutex;
 const sl::ViewportHandle g_dlss_viewport{0};
 const sl::Feature g_dlss_feature = sl::kFeatureDLSS;
 const wchar_t* g_plugin_paths[1] = {};
+
+bool finite_values(const float* values, size_t count) {
+    if (!values) return false;
+    for (size_t i = 0; i < count; ++i) {
+        if (!std::isfinite(values[i])) return false;
+    }
+    return true;
+}
+
+bool invertible_matrix(const float* matrix) {
+    if (!finite_values(matrix, 16)) return false;
+    double work[4][4]{};
+    for (size_t row = 0; row < 4; ++row) {
+        for (size_t column = 0; column < 4; ++column) {
+            work[row][column] = static_cast<double>(matrix[row * 4 + column]);
+        }
+    }
+    for (size_t pivot = 0; pivot < 4; ++pivot) {
+        size_t best = pivot;
+        for (size_t row = pivot + 1; row < 4; ++row) {
+            if (std::fabs(work[row][pivot]) > std::fabs(work[best][pivot])) best = row;
+        }
+        if (std::fabs(work[best][pivot]) <= 1.0e-8) return false;
+        if (best != pivot) {
+            for (size_t column = 0; column < 4; ++column) {
+                const double temporary = work[pivot][column];
+                work[pivot][column] = work[best][column];
+                work[best][column] = temporary;
+            }
+        }
+        const double divisor = work[pivot][pivot];
+        for (size_t column = pivot; column < 4; ++column) work[pivot][column] /= divisor;
+        for (size_t row = 0; row < 4; ++row) {
+            if (row == pivot) continue;
+            const double factor = work[row][pivot];
+            for (size_t column = pivot; column < 4; ++column) {
+                work[row][column] -= factor * work[pivot][column];
+            }
+        }
+    }
+    return true;
+}
+
+bool binary_flag(int32_t value) { return value == 0 || value == 1; }
 
 bool trusted_nvidia_binary(const std::wstring& path) {
     WINTRUST_FILE_INFO file_info{};
@@ -277,7 +322,34 @@ extern "C" int32_t victory_streamline_evaluate_dlss(
         !camera_view_to_clip || !clip_to_camera_view || !clip_to_prev_clip ||
         !prev_clip_to_clip || !camera_position || !camera_up || !camera_right || !camera_forward ||
         render_width == 0 || render_height == 0 || output_width <= render_width ||
-        output_height <= render_height || hdr < 0 || hdr > 1 || mode < 0 || mode > 3) {
+        output_height <= render_height || render_width > 16384 || render_height > 16384 ||
+        output_width > 16384 || output_height > 16384 ||
+        hdr < 0 || hdr > 1 || mode < 0 || mode > 3 ||
+        color_native == depth_native || color_native == motion_native ||
+        color_native == output_native || depth_native == motion_native ||
+        depth_native == output_native || motion_native == output_native ||
+        command_list == color_native || command_list == depth_native ||
+        command_list == motion_native || command_list == output_native ||
+        !invertible_matrix(camera_view_to_clip) ||
+        !invertible_matrix(clip_to_camera_view) ||
+        !invertible_matrix(clip_to_prev_clip) ||
+        !invertible_matrix(prev_clip_to_clip) ||
+        !finite_values(camera_position, 3) || !finite_values(camera_up, 3) ||
+        !finite_values(camera_right, 3) || !finite_values(camera_forward, 3) ||
+        !std::isfinite(jitter_x) || !std::isfinite(jitter_y) ||
+        jitter_x < -0.5f || jitter_x >= 0.5f ||
+        jitter_y < -0.5f || jitter_y >= 0.5f ||
+        !std::isfinite(mvec_scale_x) || !std::isfinite(mvec_scale_y) ||
+        mvec_scale_x == 0.0f || mvec_scale_y == 0.0f ||
+        !std::isfinite(camera_near) || !std::isfinite(camera_far) ||
+        !std::isfinite(camera_fov) || !std::isfinite(camera_aspect) ||
+        camera_near <= 0.0f || camera_far <= camera_near ||
+        camera_fov <= 0.0f || camera_fov >= 3.14159265358979323846f ||
+        camera_aspect <= 0.0f ||
+        !binary_flag(depth_inverted) || !binary_flag(camera_motion_included) ||
+        !binary_flag(motion_vectors_3d) || !binary_flag(reset_history) ||
+        !binary_flag(orthographic) || !binary_flag(motion_vectors_dilated) ||
+        !binary_flag(motion_vectors_jittered)) {
         return -10020;
     }
 
