@@ -239,7 +239,13 @@ cargo test -p victory-gpu --all-features --locked -- --test-threads=1
 
 This compiles the optional native C++ bridge against the real SDK headers and exercises the crate's Rust tests with `victory_streamline_sdk` enabled. The SDK checkout is a build-time CI dependency only; no NVIDIA runtime DLLs or DLSS plugins are included in the test package. The standard SDK-free CI jobs remain useful for validating the fallback path.
 
-**Verified on 2026-11-30 at branch head `d25772e7`:**
+**Latest verification — 2026-12-01, branch `a-publier`, validated through draft PR #67 (not merged):**
+
+- [CI run 46599951969](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46599951969) completed successfully. Clippy (including diagnostics), default workspace tests, diagnostics workspace tests, launcher validation and the SDK-enabled Streamline 2.14.16 bridge compile/test all passed.
+- The SDK-enabled `victory-gpu` suite reported **552 passed, 34 ignored and 0 failed**. The new motion-vector format regression test passed in the SDK-enabled, default and diagnostics test runs.
+- The default workspace suite reported **503 passed, 34 ignored and 0 failed**. No CI errors required correction in this revision.
+
+**Previous Windows package verification — 2026-11-30:**
 
 - [CI run 46492101614](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46492101614) completed successfully. Clippy (including the diagnostics build), default workspace tests, diagnostics workspace tests, launcher validation and the SDK-enabled Streamline 2.14.16 bridge compile/test all passed. The SDK-enabled `victory-gpu` suite reported **551 passed, 34 ignored and 0 failed**.
 - [Windows test package run 46492101631](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46492101631) completed successfully, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and upload.
