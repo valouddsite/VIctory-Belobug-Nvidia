@@ -263,6 +263,41 @@ pub enum DlssSubmissionError {
     Streamline(i32),
 }
 
+/// Reject singular transforms before their inverse/projection data crosses the FFI boundary.
+fn matrix_is_invertible(matrix: &[[f32; 4]; 4]) -> bool {
+    let mut work = [[0.0_f64; 4]; 4];
+    for row in 0..4 {
+        for column in 0..4 {
+            work[row][column] = f64::from(matrix[row][column]);
+        }
+    }
+    for pivot in 0..4 {
+        let best = (pivot..4).max_by(|&left, &right| {
+            work[left][pivot].abs().total_cmp(&work[right][pivot].abs())
+        }).unwrap_or(pivot);
+        if work[best][pivot].abs() <= 1.0e-8 {
+            return false;
+        }
+        if best != pivot {
+            work.swap(best, pivot);
+        }
+        let divisor = work[pivot][pivot];
+        for column in pivot..4 {
+            work[pivot][column] /= divisor;
+        }
+        for row in 0..4 {
+            if row == pivot {
+                continue;
+            }
+            let factor = work[row][pivot];
+            for column in pivot..4 {
+                work[row][column] -= factor * work[pivot][column];
+            }
+        }
+    }
+    true
+}
+
 impl DlssFrameSubmission {
     fn validate(&self) -> Result<(), DlssSubmissionError> {
         if self.frame_index > u64::from(u32::MAX) {
@@ -304,7 +339,9 @@ impl DlssFrameSubmission {
             &self.camera_view_to_clip, &self.clip_to_camera_view,
             &self.clip_to_prev_clip, &self.prev_clip_to_clip,
         ];
-        if matrices.iter().any(|m| m.iter().flatten().any(|v| !v.is_finite()))
+        if matrices.iter().any(|m| {
+            m.iter().flatten().any(|v| !v.is_finite()) || !matrix_is_invertible(m)
+        })
             || self.jitter_pixels.iter().any(|v| !v.is_finite() || !(-0.5..0.5).contains(v))
             || self.motion_vector_scale.iter().any(|v| !v.is_finite() || *v == 0.0)
             || self.camera_position.iter().chain(self.camera_up.iter())
@@ -819,6 +856,16 @@ mod dlss_submission_validation_tests {
         submission = valid_submission();
         submission.motion_vectors_format = 28;
         assert_eq!(submission.validate(), Err(DlssSubmissionError::InvalidExtent));
+    }
+
+    #[test]
+    fn rejects_singular_camera_transforms() {
+        let mut submission = valid_submission();
+        submission.clip_to_prev_clip[3] = [0.0; 4];
+        assert_eq!(
+            submission.validate(),
+            Err(DlssSubmissionError::InvalidCameraMetadata)
+        );
     }
 
     #[test]
