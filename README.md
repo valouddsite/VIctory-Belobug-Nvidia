@@ -266,6 +266,22 @@ DLSS remains **not integrated** and the normal presentation path remains the fal
 
 **Latest automated Windows validation (2026-12-02):** [CI run 46843976807](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46843976807) passed all jobs, and [Windows package run 46843976702](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46843976702) produced the validated `VIctory-RTX5060-Windows-x64` artifact (ID `15585978857`). The package checks both the root executable and `target/release/victory.exe`. Automated validation is not a physical RTX 5060 runtime benchmark.
 
+## PIX capture request for DLSS integration
+
+To connect DLSS to the real guest renderer, we need evidence from the D3D12 frame rather than guessed resource formats or camera values. Please follow the [official Microsoft PIX capture guide](https://learn.microsoft.com/en-us/windows/pix/get-started/take-captures).
+
+1. Install and open **PIX on Windows** from Microsoft's official distribution.
+2. Start the project/game in the usual way and reach a scene where the camera and visible objects can move.
+3. In PIX, select the local PC and choose **Launch Process**. Select the actual game process/executable (not only a launcher), choose **GPU Capture**, then launch. Launching through PIX is preferred because PIX loads its GPU capturer before D3D12 initialization. Attaching to an already-running process may fail unless the matching `WinPixGpuCapturer.dll` was loaded before the app created its D3D12 device.
+4. Capture one frame while the scene is static, then take separate captures while moving the camera, and while a visible object moves. Use the PIX **Take Capture** control or the configured capture hotkey (F11 by default in a Win32 capture view). Aim for 3–5 separate `.wpix` captures from the same scene.
+5. Open each capture and start analysis. In the Events view, select the main graphics queue and inspect the events around the scene draw calls and `Present`.
+6. For likely color, depth and float2 targets, open the Pipeline/Resource views. Record the resource format, dimensions, sample count, resource state, render-target/DSV/SRV binding, and the draw/dispatch event that writes it. If visible, include the shader/pipeline view for candidate `R16G16_FLOAT` or `R32G32_FLOAT` resources.
+7. Save the `.wpix` captures. If they are too large to upload, first send screenshots of the Events list, the Pipeline view for candidate resources, and the resource details (format/dimensions/state). Do not convert or rename the original capture files.
+
+**Please send:** the 3–5 `.wpix` files if possible, or those PIX screenshots, plus the game title/build, the exact executable selected, whether the capture was made on the RTX 5060, and a short note describing what moved in each capture. Do not send game executables, ROMs, account credentials, save files, or unrelated personal data. A GPU capture can contain game visuals and resource contents; share it only if you are allowed to do so.
+
+**What I will inspect:** the exact scene-color and depth resources, candidate motion-vector writes and value patterns across frames, command-list/queue/fence ordering, viewport/scissor extents, camera constants and projection jitter where exposed. A float2 format alone is not proof of motion vectors. If PIX does not expose the camera matrices or the title has no usable motion vectors, we will need to instrument the relevant renderer path rather than invent values.
+
 ## ◈ Project notes
 
 - [RTX 5060 test-release guide](docs/rtx-5060-test-release.md)
