@@ -52,28 +52,28 @@ jobs:
       - run: cargo test --workspace --all-features --locked -- --test-threads=1
 
   launcher-validation:
-    name: Windows launcher validation
+    name: Windows native launcher validation
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - name: Parse scripts and validate launcher entry point
+      - name: Install .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build self-contained native launcher
+        run: dotnet publish launcher/VIctory.Launcher.csproj --configuration Release --runtime win-x64 --self-contained true --output launcher-validation
+      - name: Validate launcher package contents
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($script in @('scripts/play.ps1', 'scripts/launcher.ps1')) {
-            $tokens = $null
-            $errors = $null
-            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $script), [ref]$tokens, [ref]$errors) | Out-Null
-            if ($errors.Count -gt 0) { throw "$script has parse errors: $($errors -join '; ')" }
+          foreach ($required in @('launcher-validation/VIctory-Launcher.exe', 'victory.example.toml', 'scripts/play.ps1')) {
+            if (-not (Test-Path $required -PathType Leaf)) { throw "Required launcher file is missing: $required" }
           }
-          foreach ($required in @('VIctory-Launcher.cmd', 'victory.example.toml')) {
-            if (-not (Test-Path $required)) { throw "Required launcher file is missing: $required" }
-          }
-          $entry = Get-Content 'VIctory-Launcher.cmd' -Raw
-          if ($entry -notmatch '-ExecutionPolicy Bypass' -or $entry -notmatch 'scripts\\launcher.ps1') {
-            throw 'The CMD entry point must invoke the launcher with a process-scoped policy bypass.'
-          }
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/play.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { throw "scripts/play.ps1 has parse errors: $($errors -join '; ')" }
 
   streamline-sdk-bridge:
     name: Streamline SDK 2.14.16 bridge compile
