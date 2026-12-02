@@ -371,3 +371,32 @@ The current `Host::present_planes` boundary receives the finished guest color im
 A diagnostics/PIX capture must cover several consecutive frames with camera and visible-object motion and identify, for each frame: the presented scene-color resource; the matching depth resource and DSV/SRV format; candidate float2 resources with their actual shader writes and resource states; the command list and queue submission/fence; camera view/projection matrices and near/far/FOV; projection jitter; and the resource extents/formats/sample counts. Include shader disassembly or PIX pipeline/resource history for the candidate motion-vector target. This evidence is needed before selecting vector units/direction or wiring tags/evaluation.
 
 No change was made to `main`. The two validation runs above are for `a-publier` only and do not constitute a physical RTX 5060 runtime test.
+
+
+## PIX capture procedure for live renderer analysis
+
+A real GPU capture is the next required input before wiring Streamline tagging/evaluation into the guest frame loop. Follow Microsoft's [Take captures guide](https://learn.microsoft.com/en-us/windows/pix/get-started/take-captures) and [GPU Captures overview](https://devblogs.microsoft.com/pix/gpu-captures/).
+
+### Capture steps
+
+1. Install and launch PIX on Windows.
+2. Prefer **Launch Process** from PIX's local PC connection and choose the actual D3D12 game process. Select **GPU Capture**. This ensures PIX loads its GPU capturer before D3D12 device creation.
+3. Avoid attaching to an already-running process for GPU capture unless the matching `WinPixGpuCapturer.dll` was loaded before the application called D3D12 APIs; otherwise PIX may refuse the attach.
+4. Capture 3–5 separate frames from the same scene: a static reference frame, frames while moving the camera, and a frame while a visible object moves. Use the PIX capture button or the configured hotkey (F11 is the default for Win32 GPU capture).
+5. Open each `.wpix` file and start analysis. Inspect the main graphics queue and events from scene rendering through the frame's Present.
+6. For candidate color/depth/float2 resources, record dimensions, DXGI format, sample count, resource flags/state, RTV/DSV/SRV bindings and the event/shader that writes them. Include Pipeline/Resource-view screenshots for candidate `R16G16_FLOAT` or `R32G32_FLOAT` resources.
+7. Preserve the original `.wpix` files. If they are too large to upload, send screenshots of the Events list, Pipeline view and resource details first.
+
+### What to provide with the capture
+
+- 3–5 `.wpix` captures, or PIX screenshots if the files are too large;
+- game title/build and the exact executable selected in PIX;
+- whether the capture was made on the target RTX 5060;
+- a note identifying which capture is static, camera motion, or object motion.
+
+Do not send executables, ROMs, account credentials, save files or unrelated personal data. A GPU capture may contain copyrighted game visuals and resource contents; share it only if you have permission to do so.
+
+### Analysis targets
+
+The investigation will identify the actual scene-color/depth pair, motion-vector candidates and their writer shaders, same-frame queue/list/fence ordering, viewport/scissor sizes, and camera/jitter constants where PIX exposes them. A float2 DXGI format is not sufficient proof of motion-vector semantics. If camera matrices or usable vectors are not exposed, the renderer must be instrumented at the source of those values; they must not be guessed.
+
