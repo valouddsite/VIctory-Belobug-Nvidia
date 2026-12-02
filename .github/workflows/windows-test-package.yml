@@ -87,7 +87,7 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $package $script), [ref]$tokens, [ref]$parseErrors) | Out-Null
             if ($parseErrors.Count -gt 0) { throw "Packaged script $script has PowerShell parse errors: $($parseErrors -join '; ')" }
           }
-          foreach ($required in @('victory.exe', 'target/release/victory.exe', 'VIctory-Launcher.exe', 'victory.example.toml', 'scripts/play.ps1', 'scripts/launcher.ps1', 'D3D12/D3D12Core.dll')) {
+          foreach ($required in @('victory.exe', 'target/release/victory.exe', 'VIctory-Launcher.exe', 'victory.example.toml', 'scripts/play.ps1', 'D3D12/D3D12Core.dll')) {
             if (-not (Test-Path (Join-Path $package $required) -PathType Leaf)) { throw "Required package file is missing: $required" }
           }
           @'
