@@ -331,12 +331,13 @@ The code validation is not evidence of live DLSS operation. The renderer still l
 
 ## Latest validation and remaining inactive/partial work — 2026-12-02
 
-The latest code revision is `ed1798ad73ef3a3f46352bf6190f21d83c4ec059` on branch `a-publier`. It includes the temporal extent/jitter checks from `61992dcad2db71f4bfc5c09a067473d4a9b862fb` and native FFI-boundary hardening from `ed1798ad73ef3a3f46352bf6190f21d83c4ec059`.
+The latest verified baseline is commit `8b50a6d837b9c02c9fbd990d434b38cea55c1390` on branch `a-publier` (2026-12-02). It includes the previously documented temporal extent/jitter checks and native FFI-boundary hardening, plus the latest Windows test-package launcher fixes.
 
 ### Verified CI and package results
 
-- [CI run 46671135474](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46671135474): terminal **success**, **6/6 jobs successful**. The completed jobs include default workspace tests, diagnostics tests, Windows launcher validation, Clippy (including diagnostics), Streamline SDK 2.14.16 native bridge compile/test, and the aggregate check.
-- [Windows package run 46671136300](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46671136300): terminal **success**. Workspace tests, optimized Windows executable build, D3D12 Agility SDK retrieval, package assembly and upload all completed successfully. Artifact: `VIctory-RTX5060-Windows-x64`, 8,181,294 bytes, SHA-256 `6871f788f4b1df670d1f1f29764404186d4b62f39965304e212f6f24bcc786ec` ([artifact](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46671136300/artifacts/15501272689)).
+- [CI run 46845481215](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46845481215): terminal **success**, **6/6 jobs successful**. The completed jobs include default workspace tests, diagnostics tests, Windows launcher validation, Clippy (including diagnostics), Streamline SDK 2.14.16 native bridge compile/test, and the aggregate check.
+- [Windows package run 46845481403](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46845481403): terminal **success**. Workspace tests, optimized Windows executable build, D3D12 Agility SDK retrieval, package assembly and artifact upload all completed successfully.
+- Both runs validate the code/package on GitHub-hosted Windows CI. They do not validate runtime Streamline DLL loading, a real DLSS evaluation, output presentation or physical RTX 5060 operation.
 
 ### Work completed in the latest code revisions
 
