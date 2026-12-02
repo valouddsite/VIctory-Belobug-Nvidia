@@ -324,3 +324,45 @@ The frame-submission validator now checks that all four supplied camera transfor
 [Windows package run 46669240675](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46669240675) passed workspace tests. At the time of this documentation update, the optimized Windows executable build was still in progress; the package, Agility SDK retrieval and artifact upload are therefore **not yet validated**. Do not treat this run as a successful package build until it reaches a terminal success state.
 
 The code validation is not evidence of live DLSS operation. The renderer still lacks a verified same-frame color/depth/motion-vector set, proven motion-vector units and direction, game camera matrices and applied jitter, render-graph insertion, post-evaluation state restoration, and DLSS output presentation. These require real title captures and renderer integration; they must not be filled with guessed values. The physical RTX 5060 runtime check is also outstanding. The main branch remains untouched.
+
+## Latest validation and remaining inactive/partial work — 2026-12-02
+
+The latest code revision is `ed1798ad73ef3a3f46352bf6190f21d83c4ec059` on branch `a-publier`. It includes the temporal extent/jitter checks from `61992dcad2db71f4bfc5c09a067473d4a9b862fb` and native FFI-boundary hardening from `ed1798ad73ef3a3f46352bf6190f21d83c4ec059`.
+
+### Verified CI and package results
+
+- [CI run 46671135474](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46671135474): terminal **success**, **6/6 jobs successful**. The completed jobs include default workspace tests, diagnostics tests, Windows launcher validation, Clippy (including diagnostics), Streamline SDK 2.14.16 native bridge compile/test, and the aggregate check.
+- [Windows package run 46671136300](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46671136300): terminal **success**. Workspace tests, optimized Windows executable build, D3D12 Agility SDK retrieval, package assembly and upload all completed successfully. Artifact: `VIctory-RTX5060-Windows-x64`, 8,181,294 bytes, SHA-256 `6871f788f4b1df670d1f1f29764404186d4b62f39965304e212f6f24bcc786ec` ([artifact](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46671136300/artifacts/15501272689)).
+
+### Work completed in the latest code revisions
+
+- Rust temporal metadata now rejects texture extents above 16,384 and jitter outside `[-0.5, 0.5)` pixels.
+- The C++ bridge independently rejects invalid/oversized extents, resource or command-list pointer aliasing, non-finite or singular camera transforms, non-finite camera basis vectors, invalid near/far/FOV/aspect values, invalid jitter, zero/non-finite motion-vector scales, and non-binary flags before invoking Streamline.
+- The Rust and native boundaries both retain defensive validation; passing these checks means only that supplied metadata is structurally admissible. It does not prove that the values describe the game correctly.
+
+### Remaining work — explicit status
+
+| Work item | Current state | What is still required | Can be completed without a game capture? |
+|---|---|---|---|
+| Identify true motion-vector buffer and encoding | PARTIAL | PIX evidence that the candidate contains per-pixel camera/object motion; establish units, sign, direction, jitter inclusion and frame correspondence | No |
+| Supply motion vectors to Streamline | INACTIVE | Connect the verified same-frame GPU resource and correct scale/flags | No |
+| Obtain actual game camera matrices | INACTIVE | Capture the exact view/projection transforms and validate their convention against the rendered frame | No |
+| Apply projection jitter to guest rendering | INACTIVE | Modify the guest camera projection at the correct frame boundary and keep it matched to Streamline constants | No |
+| Allocate and use temporal history textures | PARTIAL | Persistent GPU history resources, correct lifetime/clears and reset handling in the live frame loop | Partly; GPU integration still needs renderer changes and capture validation |
+| Render the scene at DLSS internal resolution | INACTIVE | Apply Streamline's optimal extent to the real scene targets and all dependent viewport/scissor resources | No, not safely without renderer/frame validation |
+| Insert DLSS into the render graph | INACTIVE | Place tags/evaluation after source writes and before composition/UI on the correct command list | No |
+| Emit D3D12 transitions and restore state after evaluation | PARTIAL | Record real barriers, preserve/restore command-list state and prove queue ordering/fence ownership | No; requires live GPU integration and validation |
+| Call `slSetTagForFrame` from the renderer | PARTIAL (bridge only) | Supply the exact validated same-frame resources, states and extents from the guest renderer | No |
+| Call `slEvaluateFeature` from the renderer | PARTIAL (bridge only) | Supply all verified inputs/constants and the correct command list; restore state afterward | No |
+| Consume and present DLSS output | INACTIVE | Route the completed output texture through the presenter and ensure UI/composition ordering | No |
+| Validate on physical RTX 5060 | INACTIVE | Run the built package with official signed runtime DLLs on the target PC and inspect image quality/stability | No |
+
+### Why the remaining items were not force-enabled
+
+The current `Host::present_planes` boundary receives the finished guest color image, not a proven same-frame set of color, depth, motion vectors, camera constants and temporal history. The bridge and output allocator exist, but the live renderer does not yet provide those inputs or the complete D3D12 command-list state handoff. Connecting the bridge with guessed matrices, vector units or resource states would risk corrupting output or GPU synchronization. Therefore the safe fallback remains enabled and DLSS must continue to be reported as **not active**.
+
+### Required capture package to unblock live integration
+
+A diagnostics/PIX capture must cover several consecutive frames with camera and visible-object motion and identify, for each frame: the presented scene-color resource; the matching depth resource and DSV/SRV format; candidate float2 resources with their actual shader writes and resource states; the command list and queue submission/fence; camera view/projection matrices and near/far/FOV; projection jitter; and the resource extents/formats/sample counts. Include shader disassembly or PIX pipeline/resource history for the candidate motion-vector target. This evidence is needed before selecting vector units/direction or wiring tags/evaluation.
+
+No change was made to `main`. The two validation runs above are for `a-publier` only and do not constitute a physical RTX 5060 runtime test.
