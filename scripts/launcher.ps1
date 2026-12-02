@@ -7,7 +7,7 @@ $script:Play=Join-Path $PSScriptRoot 'play.ps1'
 $script:Example=Join-Path $script:Root 'victory.example.toml'
 $script:Config=Join-Path $script:Root 'victory.toml'
 $script:Victory=Join-Path $script:Root 'victory.exe'
-if(-not(Test-Path $script:Victory)){$script:Victory=Join-Path $script:Root 'target\release\victory.exe'}
+if( -not (Test-Path $script:Victory)){$script:Victory=Join-Path $script:Root 'target\release\victory.exe'}
 $script:Game=$null;$script:Process=$null;$script:LogDir=Join-Path $script:Root 'logs'
 $bg=[Drawing.Color]::FromArgb(10,7,24);$panel=[Drawing.Color]::FromArgb(24,15,45)
 $panel2=[Drawing.Color]::FromArgb(40,20,66);$pink=[Drawing.Color]::FromArgb(255,45,205)
@@ -64,7 +64,7 @@ $path=New-Object Windows.Forms.TextBox;$path.Location=New-Object Drawing.Point(2
 $path.BackColor=[Drawing.Color]::FromArgb(12,8,28);$path.ForeColor=$muted;$right.Controls.Add($path)
 $browse=B 'PARCOURIR…' 520 94 150 38;$right.Controls.Add($browse)
 $picker=New-Object Windows.Forms.OpenFileDialog;$picker.Title='Sélectionne le fichier exécutable de ton jeu';$picker.Filter='Exécutable Windows (*.exe)|*.exe';$picker.CheckFileExists=$true
-$browse.Add_Click({if($picker.ShowDialog($form)-eq[Windows.Forms.DialogResult]::OK){
+$browse.Add_Click({if($picker.ShowDialog($form) -eq [Windows.Forms.DialogResult]::OK){
  $candidate=(Resolve-Path -LiteralPath $picker.FileName).Path
  if($candidate.StartsWith($script:Root,[StringComparison]::OrdinalIgnoreCase)){[Windows.Forms.MessageBox]::Show('Choisis le jeu depuis son dossier d’origine, en dehors du dossier VIctory.','Fichier non autorisé')|Out-Null;return}
  $script:Game=$candidate;$path.Text=$candidate;$status.Text='Exécutable sélectionné · prêt à vérifier';$status.ForeColor=$green;$launch.Enabled=$true
@@ -82,35 +82,35 @@ $foot=P 18 650 1044 38;$foot.Anchor='Bottom,Left,Right';$foot.BackColor=[Drawing
 $foot.Controls.Add((L '●  XBOXX LAUNCHER' 14 8 230 22 9 $green $true));$foot.Controls.Add((L 'SESSION LOCALE  ·  AUCUN FICHIER DE JEU MODIFIÉ' 260 8 550 22 8 $muted))
 $quit=B 'QUITTER' 890 3 135 30;$foot.Controls.Add($quit);$form.Controls.Add($foot)
 $timer=New-Object Windows.Forms.Timer;$timer.Interval=800
-$timer.Add_Tick({if($null-ne$script:Process -and $script:Process.HasExited){
+$timer.Add_Tick({if($null -ne $script:Process -and $script:Process.HasExited){
  $code=$script:Process.ExitCode;$script:Process.Dispose();$script:Process=$null;$timer.Stop()
  if($code-eq 0){$status.Text='Session terminée correctement.';$status.ForeColor=$green}else{$status.Text="VIctory s’est terminé avec le code $code.";$status.ForeColor=$yellow}
  $launch.Enabled=$true;$browse.Enabled=$true;$config.Enabled=$true
 }})
-$config.Add_Click({if(-not(Test-Path $script:Victory)){[Windows.Forms.MessageBox]::Show('VIctory.exe est introuvable. Extrais le paquet Windows complet.','Binaire manquant')|Out-Null;return}
+$config.Add_Click({if( -not (Test-Path $script:Victory)){[Windows.Forms.MessageBox]::Show('VIctory.exe est introuvable. Extrais le paquet Windows complet.','Binaire manquant')|Out-Null;return}
  try{$out=& $script:Victory config 2>&1;if($LASTEXITCODE-ne 0){throw($out-join [Environment]::NewLine)}
  [Windows.Forms.MessageBox]::Show(($out-join [Environment]::NewLine),'Configuration valide')|Out-Null;$status.Text='Configuration vérifiée.';$status.ForeColor=$green
  }catch{[Windows.Forms.MessageBox]::Show($_.Exception.Message,'Erreur de configuration')|Out-Null}
 })
-$launch.Add_Click({if(-not$script:Game-or-not(Test-Path -LiteralPath $script:Game)){[Windows.Forms.MessageBox]::Show('Sélectionne un exécutable valide.','Jeu manquant')|Out-Null;return}
- if(-not(Test-Path $script:Victory)-or-not(Test-Path $script:Play)-or-not(Test-Path $script:Example)){[Windows.Forms.MessageBox]::Show('Installation incomplète : vérifie victory.exe, play.ps1 et victory.example.toml.','Erreur')|Out-Null;return}
- try{if(-not(Test-Path $script:Config)){Copy-Item $script:Example $script:Config};New-Item -ItemType Directory -Force -Path $script:LogDir|Out-Null
+$launch.Add_Click({if( -not $script:Game -or  -not (Test-Path -LiteralPath $script:Game)){[Windows.Forms.MessageBox]::Show('Sélectionne un exécutable valide.','Jeu manquant')|Out-Null;return}
+ if( -not (Test-Path $script:Victory) -or  -not (Test-Path $script:Play) -or  -not (Test-Path $script:Example)){[Windows.Forms.MessageBox]::Show('Installation incomplète : vérifie victory.exe, play.ps1 et victory.example.toml.','Erreur')|Out-Null;return}
+ try{if( -not (Test-Path $script:Config)){Copy-Item $script:Example $script:Config};New-Item -ItemType Directory -Force -Path $script:LogDir|Out-Null
  $stamp=Get-Date -Format 'yyyyMMdd-HHmmss';$logFile=Join-Path $script:LogDir "launcher-$stamp.log";$errFile=Join-Path $script:LogDir "launcher-$stamp-error.log"
  @("Date : $(Get-Date)","GPU : $gpu","CPU : $cpu","RAM : $ram","Jeu : $script:Game","Profil : $(if($safe.Checked){'sécurisé'}else{'normal'})",'')|Set-Content -LiteralPath $logFile -Encoding UTF8
  $out=& $script:Victory config 2>&1;$code=$LASTEXITCODE;$out|Out-File -LiteralPath $logFile -Append -Encoding UTF8;if($code-ne 0){throw "La vérification de configuration a échoué (code $code)."}
  $env:VICTORY_GAME_DIR=Split-Path -Parent $script:Game
  $arg='-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" -Exe "{1}" -Build release{2}' -f $script:Play,$script:Game,$(if($safe.Checked){' -Safe'}else{''})
- $ps=Join-Path $PSHOME 'powershell.exe';if(-not(Test-Path $ps)){$ps='powershell.exe'}
+ $ps=Join-Path $PSHOME 'powershell.exe';if( -not (Test-Path $ps)){$ps='powershell.exe'}
  $script:Process=Start-Process -FilePath $ps -ArgumentList $arg -WorkingDirectory $script:Root -PassThru -RedirectStandardOutput $logFile -RedirectStandardError $errFile
  $status.Text='VIctory est en cours d’exécution…';$status.ForeColor=$cyan;$log.Text="Journal : $logFile";$launch.Enabled=$false;$browse.Enabled=$false;$config.Enabled=$false;$logs.Enabled=$true;$timer.Start()
  }catch{$status.Text='Impossible de démarrer VIctory.';$status.ForeColor=$yellow;[Windows.Forms.MessageBox]::Show($_.Exception.Message,'Erreur de lancement')|Out-Null}
 })
 $logs.Add_Click({if(Test-Path $script:LogDir){Start-Process explorer.exe -ArgumentList ('"{0}"' -f $script:LogDir)}})
 $quit.Add_Click({$form.Close()})
-$form.Add_FormClosing({if($null-ne$script:Process-and-not$script:Process.HasExited){
+$form.Add_FormClosing({if($null -ne $script:Process -and  -not $script:Process.HasExited){
  $answer=[Windows.Forms.MessageBox]::Show('Le jeu est toujours en cours. Fermer le lanceur ne fermera pas le jeu. Continuer ?','Session active','YesNo','Warning')
- if($answer-ne[Windows.Forms.DialogResult]::Yes){$_.Cancel=$true}
+ if($answer -ne [Windows.Forms.DialogResult]::Yes){$_.Cancel=$true}
 }})
-$form.Add_FormClosed({$timer.Stop();if($null-ne$script:Process){$script:Process.Dispose()}})
-if(-not(Test-Path $script:Victory)){$status.Text='VIctory.exe introuvable · vérifie le paquet Windows.';$status.ForeColor=$yellow}
+$form.Add_FormClosed({$timer.Stop();if($null -ne $script:Process){$script:Process.Dispose()}})
+if( -not (Test-Path $script:Victory)){$status.Text='VIctory.exe introuvable · vérifie le paquet Windows.';$status.ForeColor=$yellow}
 [void]$form.ShowDialog()
