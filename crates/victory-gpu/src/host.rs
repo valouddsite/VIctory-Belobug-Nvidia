@@ -42,6 +42,11 @@ const RTV_RING: u32 = 1024;
 #[allow(dead_code)]
 pub(crate) struct DlssOutputTarget {
     pub(crate) resource: ID3D12Resource,
+    /// Shader-visible heap containing this target's typed Texture2D UAV.
+    /// Keep the heap alive for as long as the descriptor may be referenced.
+    pub(crate) uav_heap: ID3D12DescriptorHeap,
+    /// GPU descriptor handle for binding the output UAV on a command list.
+    pub(crate) uav_gpu: D3D12_GPU_DESCRIPTOR_HANDLE,
     pub(crate) desc: crate::dlss::DlssOutputTargetDesc,
 }
 
@@ -9220,6 +9225,8 @@ impl Host {
                 let current = current.ok_or_else(windows::core::Error::empty)?;
                 Ok(DlssOutputTarget {
                     resource: current.resource.clone(),
+                    uav_heap: current.uav_heap.clone(),
+                    uav_gpu: current.uav_gpu,
                     desc: current.desc,
                 })
             }
@@ -9235,6 +9242,74 @@ impl Host {
         desc: crate::dlss::DlssOutputTargetDesc,
     ) -> windows::core::Result<DlssOutputTarget> {
         self.get_or_create_dlss_output_target(None, desc)
+    }
+
+    /// Bind the target's shader-visible UAV heap to an open direct command list.
+    ///
+    /// D3D12 replaces all currently bound descriptor heaps when this is called.
+    /// Pass the sampler heap too when the list needs one; the returned GPU handle
+    /// is the UAV table start to pass to the appropriate root descriptor table.
+    /// The caller must keep `target` alive through submission completion and
+    /// must set the matching root signature/table before dispatching work.
+    #[allow(dead_code)]
+    pub(crate) fn bind_dlss_output_uav(
+        &self,
+        list: &ID3D12GraphicsCommandList,
+        target: &DlssOutputTarget,
+        sampler_heap: Option<&ID3D12DescriptorHeap>,
+    ) -> D3D12_GPU_DESCRIPTOR_HANDLE {
+        let mut heaps = vec![Some(target.uav_heap.clone())];
+        if let Some(sampler_heap) = sampler_heap {
+            heaps.push(Some(sampler_heap.clone()));
+        }
+        // SAFETY: the heaps are live and shader-visible; D3D12 copies their
+        // COM references into the command-list state at record time.
+        unsafe { list.SetDescriptorHeaps(&heaps) };
+        target.uav_gpu
+    }
+
+    /// Record an explicit state transition for a DLSS output target.
+    ///
+    /// `before` must be the resource's actual state at this point in this
+    /// command-list timeline. This records a barrier only; it does not track
+    /// state, synchronize queues, or submit/wait for the list.
+    #[allow(dead_code)]
+    pub(crate) fn transition_dlss_output_target(
+        &self,
+        list: &ID3D12GraphicsCommandList,
+        target: &DlssOutputTarget,
+        before: D3D12_RESOURCE_STATES,
+        after: D3D12_RESOURCE_STATES,
+    ) {
+        if before == after {
+            return;
+        }
+        // SAFETY: caller supplies the true before-state and an open list;
+        // the target resource is retained by the borrowed target.
+        unsafe { list.ResourceBarrier(&[transition(&target.resource, before, after)]) };
+    }
+
+    /// Record a UAV ordering barrier for writes to this output target.
+    ///
+    /// Use between dependent UAV accesses when the D3D12 execution timeline
+    /// requires UAV ordering. This does not transition the resource state.
+    #[allow(dead_code)]
+    pub(crate) fn uav_barrier_dlss_output_target(
+        &self,
+        list: &ID3D12GraphicsCommandList,
+        target: &DlssOutputTarget,
+    ) {
+        let barrier = D3D12_RESOURCE_BARRIER {
+            Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
+            Flags: D3D12_RESOURCE_BARRIER_FLAG_NONE,
+            Anonymous: D3D12_RESOURCE_BARRIER_0 {
+                UAV: std::mem::ManuallyDrop::new(D3D12_RESOURCE_UAV_BARRIER {
+                    pResource: std::mem::ManuallyDrop::new(Some(target.resource.clone())),
+                }),
+            },
+        };
+        // SAFETY: the resource is alive and the caller records on an open list.
+        unsafe { list.ResourceBarrier(&[barrier]) };
     }
 
     /// Allocate a dedicated default-heap 2D output texture with UAV capability.
@@ -9267,6 +9342,37 @@ impl Host {
             Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
             ..Default::default()
         };
+        // Do not assume a DXGI format supports typed UAV stores merely
+        // because D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS is accepted.
+        // Query the active adapter/driver before creating a target that
+        // Streamline would later write through a typed UAV.
+        let mut format_support = D3D12_FEATURE_DATA_FORMAT_SUPPORT {
+            Format: resource_desc.Format,
+            Support1: D3D12_FORMAT_SUPPORT1(0),
+            Support2: D3D12_FORMAT_SUPPORT2(0),
+        };
+        // SAFETY: CheckFeatureSupport fills the correctly sized format
+        // support structure for the requested DXGI format.
+        unsafe {
+            self.device.CheckFeatureSupport(
+                D3D12_FEATURE_FORMAT_SUPPORT,
+                (&raw mut format_support).cast(),
+                std::mem::size_of_val(&format_support) as u32,
+            )?;
+        }
+        let required_format_support = D3D12_FORMAT_SUPPORT1_TEXTURE2D.0
+            | D3D12_FORMAT_SUPPORT1_TYPED_UNORDERED_ACCESS_VIEW.0;
+        let missing_format_support = required_format_support & !format_support.Support1.0;
+        if missing_format_support != 0 {
+            tracing::warn!(
+                format = resource_desc.Format.0,
+                support1 = format_support.Support1.0,
+                missing = missing_format_support,
+                "refusing DLSS output format: adapter lacks required 2D typed-UAV support"
+            );
+            return Err(windows::core::Error::empty());
+        }
+
         let mut resource = None;
         // SAFETY: the validated descriptor describes a single-sample 2D
         // texture; the returned COM resource is retained by DlssOutputTarget.
@@ -9281,7 +9387,34 @@ impl Host {
             )?;
         }
         let resource = resource.ok_or_else(windows::core::Error::empty)?;
-        Ok(DlssOutputTarget { resource, desc })
+
+        // Give the output a real typed Texture2D UAV descriptor. The heap is
+        // shader-visible so a future DLSS/compute command list can bind it;
+        // it is deliberately owned by the target to keep the descriptor alive
+        // across reuse and in-flight submissions.
+        let uav_heap: ID3D12DescriptorHeap = unsafe {
+            self.device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+                NumDescriptors: 1,
+                Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+                NodeMask: 0,
+            })?
+        };
+        let uav_cpu = unsafe { uav_heap.GetCPUDescriptorHandleForHeapStart() };
+        let uav_gpu = unsafe { uav_heap.GetGPUDescriptorHandleForHeapStart() };
+        // SAFETY: the resource is a single-sample 2D texture with ALLOW_UNORDERED_ACCESS,
+        // and the selected format passed the typed-UAV capability check above.
+        unsafe {
+            self.device
+                .CreateUnorderedAccessView(&resource, None, None, uav_cpu);
+        }
+
+        Ok(DlssOutputTarget {
+            resource,
+            uav_heap,
+            uav_gpu,
+            desc,
+        })
     }
 
     pub(crate) fn upload_buffer(&self, size: u64) -> Option<(ID3D12Resource, *mut u8)> {

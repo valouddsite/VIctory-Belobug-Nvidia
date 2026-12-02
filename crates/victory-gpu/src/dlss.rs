@@ -225,6 +225,54 @@ impl ResolutionPlan {
 }
 
 
+/// Stable slots in the future shared shader-visible DLSS descriptor table.
+///
+/// D3D12 permits only one CBV/SRV/UAV heap to be bound at a time. Keeping the
+/// three input SRVs and output UAV in one table avoids replacing the input
+/// heap when the output heap is bound. This is a layout contract only: it
+/// creates no descriptors and does not prove resource states or lifetimes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum DlssDescriptorSlot {
+    SceneColor = 0,
+    Depth = 1,
+    MotionVectors = 2,
+    Output = 3,
+}
+
+/// Fixed descriptor-table layout for one DLSS evaluation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DlssDescriptorTableLayout;
+
+impl DlssDescriptorTableLayout {
+    pub const DESCRIPTOR_COUNT: u32 = 4;
+
+    pub const fn slot(self, slot: DlssDescriptorSlot) -> u32 {
+        slot as u32
+    }
+
+    /// Byte offset of a descriptor from the heap's CPU/GPU start handle.
+    ///
+    /// The caller supplies the device-specific descriptor increment returned
+    /// by D3D12. None means the increment is zero or multiplication overflowed.
+    /// This does not create a heap or prove that the heap contains the slot.
+    pub const fn byte_offset(
+        self,
+        slot: DlssDescriptorSlot,
+        descriptor_increment: u32,
+    ) -> Option<u32> {
+        if descriptor_increment == 0 {
+            return None;
+        }
+        (slot as u32).checked_mul(descriptor_increment)
+    }
+
+    /// Whether a descriptor index belongs to this four-entry table.
+    pub const fn contains(self, descriptor_index: u32) -> bool {
+        descriptor_index < Self::DESCRIPTOR_COUNT
+    }
+}
+
 /// Pixel format for a dedicated DLSS output texture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DlssOutputFormat {
@@ -2869,6 +2917,62 @@ mod dlss_output_allocation_policy_tests {
         let plan = Plan::new(Some(current), requested, Some(required)).unwrap();
         assert_eq!(plan.action, Action::AllocateNew);
         assert_eq!(plan.estimated_required_bytes, required);
+    }
+}
+
+
+#[cfg(test)]
+mod descriptor_layout_tests {
+    use super::{DlssDescriptorSlot, DlssDescriptorTableLayout};
+
+    #[test]
+    fn descriptor_table_has_one_slot_per_required_resource() {
+        let layout = DlssDescriptorTableLayout;
+        assert_eq!(DlssDescriptorTableLayout::DESCRIPTOR_COUNT, 4);
+        assert_eq!(layout.slot(DlssDescriptorSlot::SceneColor), 0);
+        assert_eq!(layout.slot(DlssDescriptorSlot::Depth), 1);
+        assert_eq!(layout.slot(DlssDescriptorSlot::MotionVectors), 2);
+        assert_eq!(layout.slot(DlssDescriptorSlot::Output), 3);
+    }
+
+    #[test]
+    fn descriptor_byte_offsets_use_device_increment() {
+        let layout = DlssDescriptorTableLayout;
+        assert_eq!(layout.byte_offset(DlssDescriptorSlot::SceneColor, 32), Some(0));
+        assert_eq!(layout.byte_offset(DlssDescriptorSlot::Depth, 32), Some(32));
+        assert_eq!(layout.byte_offset(DlssDescriptorSlot::MotionVectors, 32), Some(64));
+        assert_eq!(layout.byte_offset(DlssDescriptorSlot::Output, 32), Some(96));
+    }
+
+    #[test]
+    fn descriptor_byte_offsets_reject_zero_increment() {
+        assert_eq!(
+            DlssDescriptorTableLayout.byte_offset(DlssDescriptorSlot::Output, 0),
+            None
+        );
+    }
+
+    #[test]
+    fn descriptor_layout_checks_slot_bounds() {
+        let layout = DlssDescriptorTableLayout;
+        assert!(layout.contains(0));
+        assert!(layout.contains(3));
+        assert!(!layout.contains(4));
+        assert!(!layout.contains(u32::MAX));
+    }
+
+    #[test]
+    fn descriptor_slots_are_unique_and_contiguous() {
+        let layout = DlssDescriptorTableLayout;
+        let slots = [
+            layout.slot(DlssDescriptorSlot::SceneColor),
+            layout.slot(DlssDescriptorSlot::Depth),
+            layout.slot(DlssDescriptorSlot::MotionVectors),
+            layout.slot(DlssDescriptorSlot::Output),
+        ];
+        let mut sorted = slots;
+        sorted.sort_unstable();
+        assert_eq!(sorted, [0, 1, 2, 3]);
     }
 }
 
