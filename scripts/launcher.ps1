@@ -143,7 +143,7 @@ $state.ForeColor = $green
 $state.Font = New-Object Drawing.Font('Segoe UI', 10, [Drawing.FontStyle]::Bold)
 $right.Controls.Add($state)
 $hint = New-Object Windows.Forms.Label
-$hint.Text = 'Les fichiers du jeu restent dans leur dossier d’origine.' + [Environment]::NewLine + 'Aucune performance RTX 5060 n’est présumée : les mesures se font sur le PC réel.'
+$hint.Text = 'Les fichiers du jeu restent dans leur dossier d'origine.' + [Environment]::NewLine + 'Aucune performance RTX 5060 n'est présumée : les mesures se font sur le PC réel.'
 $hint.Location = New-Object Drawing.Point(22, 285)
 $hint.Size = New-Object Drawing.Size(610, 55)
 $hint.ForeColor = $yellow
@@ -178,7 +178,7 @@ try {
     if ($picker.ShowDialog() -ne [Windows.Forms.DialogResult]::OK) { exit 0 }
     $gameExe = (Resolve-Path -LiteralPath $picker.FileName).Path
     if ([IO.Path]::GetExtension($gameExe) -ine '.exe') { throw 'Le fichier sélectionné doit être un exécutable .exe.' }
-    if ($gameExe.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw 'Garde les fichiers du jeu en dehors du dossier VIctory et sélectionne l’exécutable depuis son dossier d’origine.' }
+    if ($gameExe.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw 'Garde les fichiers du jeu en dehors du dossier VIctory et sélectionne l'exécutable depuis son dossier d'origine.' }
     $choice = [Windows.Forms.MessageBox]::Show(
         ("Jeu sélectionné :" + [Environment]::NewLine + $gameExe + [Environment]::NewLine + [Environment]::NewLine + "Oui : profil normal" + [Environment]::NewLine + "Non : profil sécurisé" + [Environment]::NewLine + "Annuler : quitter"),
         'VIctory · profil de lancement',
@@ -207,7 +207,7 @@ try {
     if ($safe) { & $playScript -Exe $gameExe -Build release -Safe }
     else { & $playScript -Exe $gameExe -Build release }
     $gameExit = $LASTEXITCODE
-    Write-Host "VIctory s’est terminé avec le code $gameExit."
+    Write-Host "VIctory s'est terminé avec le code $gameExit."
     Stop-Transcript | Out-Null
     [Windows.Forms.MessageBox]::Show(("Session terminée (code $gameExit)." + [Environment]::NewLine + "Journal :" + [Environment]::NewLine + $logPath), 'VIctory · résultat') | Out-Null
     exit $gameExit
