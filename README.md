@@ -192,6 +192,8 @@ These changes reduce specific sources of lock contention and allocation overhead
 
 The launcher creates `victory.toml` from the example configuration when needed. The selected game directory is passed only to that launch session. PowerShell's temporary execution-policy bypass is scoped to the launcher process; it does not change the machine-wide or user-wide policy.
 
+The desktop launcher uses the Xboxx neon/synthwave visual theme: dark violet panels, magenta and cyan accents, a custom skyline header, hardware detection, normal/safe profile selection, configuration preflight, live session status and access to diagnostic logs. The game process runs separately so the launcher window remains responsive. The launcher does not modify the selected game's files.
+
 ### Option B — manual launch
 
 Requirements:
