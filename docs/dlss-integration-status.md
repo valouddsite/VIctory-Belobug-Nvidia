@@ -31,11 +31,11 @@
 
 ## Latest completed CI validation
 
-The latest merged DLSS descriptor/output revision is commit `f29129d8bc94c96d270b0f3a81dbd2da5b652cd5` on `a-publier`.
+The latest merged revision is commit `87fbbe53f2bc73a0c30f10342364f90f8f596332` on `a-publier`. It includes the DLSS output/descriptor groundwork and the Windows package launcher-path correction.
 
-[CI run 46841725108](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46841725108) completed successfully with all jobs green: default workspace tests, diagnostics/all-features tests, Clippy, Windows launcher validation, Streamline SDK 2.14.16 bridge compilation and aggregate check. The diagnostics test suite includes 574 passing tests (with 34 ignored).
+[CI run 46843976807](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46843976807) completed successfully with all jobs green: default workspace tests, diagnostics/all-features tests, Clippy, Windows launcher validation, Streamline SDK 2.14.16 bridge compilation and aggregate check. The default suite recorded 1,198 passed, 0 failed and 45 ignored; the diagnostics suite recorded 1,259 passed, 0 failed and 46 ignored across the test binaries.
 
-[Windows package run 46841725016](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46841725016) completed successfully, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and artifact upload. Artifact `VIctory-RTX5060-Windows-x64` (ID `15585427232`) has SHA-256 `d01efd4df5cdead3c61e36e162a186565b49370f31da80d4524285ea0012e47d`.
+[Windows package run 46843976702](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46843976702) completed successfully, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and artifact upload. It validates both `victory.exe` at the package root and `target/release/victory.exe` for `scripts/play.ps1 -Build release`. Artifact `VIctory-RTX5060-Windows-x64` (ID `15585978857`) has SHA-256 `e2ef25d9041ee1147646e677f156b97fb193ca09454d1ec760ef19de664910f5`.
 
 These checks validate source/build/package paths only; they do not demonstrate runtime DLL loading, a real `slEvaluateFeature` call from the live renderer, DLSS output presentation or operation on physical RTX 5060 hardware. `main` was not modified.
 
