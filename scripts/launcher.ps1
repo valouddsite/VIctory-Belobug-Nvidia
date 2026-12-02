@@ -64,11 +64,21 @@ $path=New-Object Windows.Forms.TextBox;$path.Location=New-Object Drawing.Point(2
 $path.BackColor=[Drawing.Color]::FromArgb(12,8,28);$path.ForeColor=$muted;$right.Controls.Add($path)
 $browse=B 'PARCOURIR…' 520 94 150 38;$right.Controls.Add($browse)
 $picker=New-Object Windows.Forms.OpenFileDialog;$picker.Title='Sélectionne le fichier exécutable de ton jeu';$picker.Filter='Exécutable Windows (*.exe)|*.exe';$picker.CheckFileExists=$true
-$browse.Add_Click({if($picker.ShowDialog($form) -eq [Windows.Forms.DialogResult]::OK){
- $candidate=(Resolve-Path -LiteralPath $picker.FileName).Path
- if($candidate.StartsWith($script:Root,[StringComparison]::OrdinalIgnoreCase)){[Windows.Forms.MessageBox]::Show('Choisis le jeu depuis son dossier d’origine, en dehors du dossier VIctory.','Fichier non autorisé')|Out-Null;return}
- $script:Game=$candidate;$path.Text=$candidate;$status.Text='Exécutable sélectionné · prêt à vérifier';$status.ForeColor=$green;$launch.Enabled=$true
-}})
+$browse.Add_Click({
+    $dialogResult = $picker.ShowDialog($form)
+    if ($dialogResult -eq [Windows.Forms.DialogResult]::OK) {
+        $candidate = (Resolve-Path -LiteralPath $picker.FileName).Path
+        if ($candidate.StartsWith($script:Root, [StringComparison]::OrdinalIgnoreCase)) {
+            [Windows.Forms.MessageBox]::Show('Choisis le jeu depuis son dossier d’origine, en dehors du dossier VIctory.', 'Fichier non autorisé') | Out-Null
+            return
+        }
+        $script:Game = $candidate
+        $path.Text = $candidate
+        $status.Text = 'Exécutable sélectionné · prêt à vérifier'
+        $status.ForeColor = $green
+        $launch.Enabled = $true
+    }
+})
 $right.Controls.Add((L 'La configuration est vérifiée avant chaque démarrage.' 22 148 620 25 9 $muted))
 $launch=B '▶   LANCER VICTORY' 22 190 310 50 $true;$launch.Enabled=$false;$right.Controls.Add($launch)
 $config=B 'VÉRIFIER LA CONFIGURATION' 350 190 320 50;$right.Controls.Add($config)
