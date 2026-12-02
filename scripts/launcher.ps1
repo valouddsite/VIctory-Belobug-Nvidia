@@ -95,8 +95,8 @@ $config.Add_Click({if( -not (Test-Path $script:Victory)){[Windows.Forms.MessageB
 $launch.Add_Click({if( -not $script:Game -or  -not (Test-Path -LiteralPath $script:Game)){[Windows.Forms.MessageBox]::Show('Sélectionne un exécutable valide.','Jeu manquant')|Out-Null;return}
  if( -not (Test-Path $script:Victory) -or  -not (Test-Path $script:Play) -or  -not (Test-Path $script:Example)){[Windows.Forms.MessageBox]::Show('Installation incomplète : vérifie victory.exe, play.ps1 et victory.example.toml.','Erreur')|Out-Null;return}
  try{if( -not (Test-Path $script:Config)){Copy-Item $script:Example $script:Config};New-Item -ItemType Directory -Force -Path $script:LogDir|Out-Null
- $stamp=Get-Date -Format 'yyyyMMdd-HHmmss';$logFile=Join-Path $script:LogDir "launcher-$stamp.log";$errFile=Join-Path $script:LogDir "launcher-$stamp-error.log"
- @("Date : $(Get-Date)","GPU : $gpu","CPU : $cpu","RAM : $ram","Jeu : $script:Game","Profil : $(if($safe.Checked){'sécurisé'}else{'normal'})",'')|Set-Content -LiteralPath $logFile -Encoding UTF8
+ $stamp=Get-Date -Format 'yyyyMMdd-HHmmss';$logFile=Join-Path $script:LogDir "launcher-$stamp.log";$metaFile=Join-Path $script:LogDir "launcher-$stamp-info.log";$errFile=Join-Path $script:LogDir "launcher-$stamp-error.log"
+ @("Date : $(Get-Date)","GPU : $gpu","CPU : $cpu","RAM : $ram","Jeu : $script:Game","Profil : $(if($safe.Checked){'sécurisé'}else{'normal'})",'')|Set-Content -LiteralPath $metaFile -Encoding UTF8
  $out=& $script:Victory config 2>&1;$code=$LASTEXITCODE;$out|Out-File -LiteralPath $logFile -Append -Encoding UTF8;if($code-ne 0){throw "La vérification de configuration a échoué (code $code)."}
  $env:VICTORY_GAME_DIR=Split-Path -Parent $script:Game
  $arg='-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" -Exe "{1}" -Build release{2}' -f $script:Play,$script:Game,$(if($safe.Checked){' -Safe'}else{''})
