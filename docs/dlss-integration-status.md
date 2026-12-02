@@ -20,9 +20,10 @@
 | DLSS temporal accumulation/reset | PARTIAL | DLSS SR owns its internal temporal accumulation; host frame-continuity tracking/reset signalling exists but is not connected to the live frame loop |
 | Render-graph insertion | NOT ACTIVE | Insert the DLSS pass after scene rendering and before final composition/UI |
 | Internal/output resolution separation | PARTIAL | Optimal-settings query, separate input/output extents and a dedicated output allocator exist; actual guest scene targets are not resized |
-| Output texture allocator | PARTIAL | D3D12 output allocation/budget checks exist; descriptors, render-graph lifetime and presenter consumption remain unconnected |
+| Output UAV descriptor and command-list helpers | PARTIAL | A shader-visible output UAV descriptor and helpers for heap binding, caller-supplied transitions and UAV barriers exist; the live renderer does not call them yet |
+| Output texture allocator | PARTIAL | D3D12 allocation/budget checks, typed-UAV format validation and a dedicated output UAV descriptor exist; input SRVs, render-graph lifetime and presenter consumption remain unconnected |
 | Frame tokens and resource tagging | PARTIAL | Native frame-token/constants/tagging bridge compiles; the live renderer supplies no verified resource set yet |
-| D3D12 state handoff | PARTIAL | Exact states are passed in tags; Streamline manages tagged-resource transitions, but the live command-list integration and post-evaluation state re-establishment are not wired |
+| D3D12 state handoff | PARTIAL | Output UAV command-list helpers now exist, but the live renderer does not bind the heap, record transitions/barriers or re-establish post-evaluation states |
 | DLSS evaluation | PARTIAL (API bridge only) | Native bridge calls the pinned SDK evaluation API; it is not invoked by the live renderer until verified inputs and command-list placement are available |
 | Output presentation | NOT ACTIVE | Present/composite the DLSS output instead of the original guest color texture |
 | Safe fallback | ACTIVE | Normal presentation remains unchanged when Streamline is unavailable or inputs are incomplete |
@@ -30,13 +31,13 @@
 
 ## Latest completed CI validation
 
-The latest code-bearing revision checked here is commit `f77aa587212e733d1f63b7910a18e9d295ddee8f` on branch `a-publier`.
+The latest merged DLSS descriptor/output revision is commit `f29129d8bc94c96d270b0f3a81dbd2da5b652cd5` on `a-publier`.
 
-[CI run 46663183180](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46663183180) completed on 2026-12-01 with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 native-bridge compile, default workspace tests, diagnostics workspace tests, Clippy (standard and diagnostics), and aggregate check. Every job is terminal with `success`.
+[CI run 46841725108](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46841725108) completed successfully with all jobs green: default workspace tests, diagnostics/all-features tests, Clippy, Windows launcher validation, Streamline SDK 2.14.16 bridge compilation and aggregate check. The diagnostics test suite includes 574 passing tests (with 34 ignored).
 
-[Windows package run 46663183190](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46663183190) also completed successfully. All nine package steps passed, including workspace tests, optimized Windows x64 executable build, D3D12 Agility SDK retrieval, package assembly and artifact upload.
+[Windows package run 46841725016](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46841725016) completed successfully, including workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and artifact upload. Artifact `VIctory-RTX5060-Windows-x64` (ID `15585427232`) has SHA-256 `d01efd4df5cdead3c61e36e162a186565b49370f31da80d4524285ea0012e47d`.
 
-These checks validate source/build/package paths only; they do not demonstrate runtime DLL loading, a real `slEvaluateFeature` call from the live renderer, DLSS output presentation or operation on physical RTX 5060 hardware. Subsequent commits in this documentation-only update do not change the validated code. The `main` branch was not modified.
+These checks validate source/build/package paths only; they do not demonstrate runtime DLL loading, a real `slEvaluateFeature` call from the live renderer, DLSS output presentation or operation on physical RTX 5060 hardware. `main` was not modified.
 
 ## What exists today
 

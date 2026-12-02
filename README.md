@@ -267,6 +267,8 @@ DLSS remains **not integrated** and the normal presentation path remains the fal
 ## ◈ Project notes
 
 - [RTX 5060 test-release guide](docs/rtx-5060-test-release.md)
+- [Windows test package validation](RELEASE-TEST.md)
+- [Package launcher path fix](PACKAGE-LAUNCHER-FIX.md)
 - [Findings and performance notes](docs/findings.md)
 - [Ray-tracing notes](docs/fork-ray-tracing.md)
 - [Asset policy](docs/asset-policy.md)
