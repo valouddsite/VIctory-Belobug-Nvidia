@@ -36,6 +36,14 @@ This fork concentrates on:
 
 The work is experimental. It does not turn every Xbox title into a working Windows game, and this repository does not include game files or copyrighted game assets.
 
+## ✦ Windows launcher
+
+The Windows test package now includes `VIctory-Launcher.exe`, a self-contained native WinForms application. It replaces the old `.cmd` entry point and does not invoke Windows PowerShell to display the launcher or start the game. It provides the Xboxx-themed game picker, Normal/Safe profiles, direct invocation of `victory.exe run <game.exe> --execute`, and session logs under `logs/`.
+
+Extract the complete package, then double-click `VIctory-Launcher.exe`. Keep `VIctory-Launcher.exe`, `victory.exe`, and `victory.example.toml` together in the extracted folder. The selected game remains in its original folder.
+
+**Windows Smart App Control note:** the launcher is currently an unsigned experimental build. Removing the CMD/PowerShell bootstrap avoids the previous script-based launch path, but it does **not** guarantee that Smart App Control will allow the new executable. A trusted code-signing certificate and a signed release are still required for a properly identified publisher. Do not disable Windows security protections to test this build.
+
 ## ◈ RTX 5060 status
 
 | Area | Current status |
