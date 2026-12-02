@@ -101,11 +101,11 @@ The Windows CI now includes a dedicated job that checks out the official NVIDIA 
 
 Only the SDK source headers are used for this compile/test job. Streamline runtime DLLs and DLSS plugins are not packaged or deployed by CI.
 
-**Latest code verification — 2026-12-01, branch `a-publier`, commit `f77aa587`:**
-- [CI run 46663183180](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46663183180) completed with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 bridge compile, default workspace tests, diagnostics workspace tests, Clippy (standard and diagnostics), and aggregate check. Every job is terminal with `success`.
+**Latest verified baseline — 2026-12-02, branch `a-publier`, commit `8b50a6d837b9c02c9fbd990d434b38cea55c1390`:**
+- [CI run 46845481215](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46845481215) completed with **6/6 jobs successful**: Windows launcher validation, Streamline SDK 2.14.16 bridge compile, default workspace tests, diagnostics workspace tests, Clippy (standard and diagnostics), and aggregate check. Every job is terminal with `success`.
 - The SDK-enabled job compiled and tested the optional native bridge against the pinned official SDK headers. This validates compilation and automated software tests only; it does not prove runtime DLL loading, a real DLSS evaluation, output presentation or physical RTX 5060 operation.
-- [Windows package run 46663183190](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46663183190) also completed successfully: workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and artifact upload all passed.
-- These runs are associated with commit `f77aa587212e733d1f63b7910a18e9d295ddee8f` on `a-publier`. They do not establish that DLSS is active in the live renderer; `main` was not modified.
+- [Windows package run 46845481403](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46845481403) completed successfully: workspace tests, optimized Windows x64 build, D3D12 Agility SDK retrieval, package assembly and artifact upload all passed.
+- These runs are associated with commit `8b50a6d837b9c02c9fbd990d434b38cea55c1390` on `a-publier`. They do not establish that DLSS is active in the live renderer; `main` was not modified.
 
 Passing CI validates the software build and optional bridge against SDK headers. It does not activate DLSS at runtime or prove operation on physical RTX 5060 hardware.
 
