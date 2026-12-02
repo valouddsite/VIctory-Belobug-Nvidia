@@ -52,7 +52,7 @@ internal sealed class LauncherForm : Form
         {
             using var brush = new System.Drawing.Drawing2D.LinearGradientBrush(
                 banner.ClientRectangle, Color.FromArgb(12, 7, 39),
-                Color.FromArgb(112, 18, 104), 0);
+                Color.FromArgb(112, 18, 104), System.Drawing.Drawing2D.LinearGradientMode.Horizontal);
             e.Graphics.FillRectangle(brush, banner.ClientRectangle);
             using var pen = new Pen(pink, 2);
             e.Graphics.DrawLine(pen, 0, banner.Height - 2, banner.Width, banner.Height - 2);
