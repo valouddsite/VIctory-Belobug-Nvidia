@@ -332,3 +332,14 @@ The successful Streamline optimal-settings result is cached by output width, out
 Revision 7822bc3a928230869feebf2845c092518ee90495 strengthens the native submission preflight by rejecting singular camera transforms before they cross the Streamline FFI boundary. The regression test rejects_singular_camera_transforms covers this case. CI run [46669240816](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46669240816) completed successfully with all six jobs passing, including diagnostics tests, Clippy, Windows launcher validation and the Streamline SDK 2.14.16 bridge compile/test. The Windows package run [46669240675](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46669240675) has passed workspace tests; its optimized executable build was still running when this note was prepared, so no package success is claimed here.
 
 This remains defensive CPU-side validation. It does not supply verified game camera matrices or motion vectors, invoke DLSS from the live renderer, or establish RTX 5060 runtime operation. See [the detailed DLSS status](docs/dlss-integration-status.md).
+
+### DLSS hardening and validation — 2026-12-02
+
+Latest code revision: `ed1798ad73ef3a3f46352bf6190f21d83c4ec059` on `a-publier`.
+
+- Temporal input validation now rejects render/motion-vector extents above the D3D12 2D limit and pixel jitter outside the documented half-pixel interval.
+- The native Streamline boundary independently validates resource/command-list non-aliasing, dimensions, finite and invertible camera transforms, finite camera vectors and clip parameters, valid motion-vector scales, bounded jitter, and boolean flags before calling the SDK.
+- [CI run 46671135474](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46671135474) completed successfully: **6/6 jobs passed**, including standard and diagnostics tests, Clippy, Windows launcher validation and the Streamline SDK 2.14.16 bridge compile/test.
+- [Windows package run 46671136300](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46671136300) completed successfully. The Windows x64 test package was assembled and uploaded (8,181,294 bytes; SHA-256 `6871f788f4b1df670d1f1f29764404186d4b62f39965304e212f6f24bcc786ec`). [Download the CI artifact](https://github.com/valouddsite/VIctory-Belobug-Nvidia/actions/runs/46671136300/artifacts/15501272689).
+
+These are software, SDK-header, and packaging validations only. DLSS is still **not active in the live renderer**: verified game motion-vector semantics, camera matrices and applied jitter, temporal GPU history, render-graph insertion, D3D12 post-evaluation state restoration, and output presentation are not connected. Do not describe this build as DLSS-enabled or RTX 5060 runtime-validated. See [the detailed status and remaining blockers](docs/dlss-integration-status.md).
